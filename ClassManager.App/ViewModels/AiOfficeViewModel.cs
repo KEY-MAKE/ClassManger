@@ -143,6 +143,239 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     private AiSettings _settings;
     private AiFileTools _tools;
     private List<AiMessage> _history = new();
+
+    // ===== 上下文预算 =====
+    // 模型窗口不确定，两级处理：到 48K 先轻量压缩，还压不住到 64K 丢最早几轮。
+    private const int ContextBudgetTokens = 48_000;
+    private const int ContextHardLimitTokens = 64_000;
+
+    /// <summary>折叠早期对话时保留的最近消息数。</summary>
+    private const int KeepRecentMessages = 16;
+
+    /// <summary>这么新的工具结果不截断。</summary>
+    private const int KeepRecentToolRounds = 6;
+
+    /// <summary>旧工具结果截断后保留的字符数。</summary>
+    private const int OldToolKeepChars = 600;
+
+    /// <summary>折叠摘要里每条消息占多少字符。</summary>
+    private const int SummaryItemChars = 90;
+
+    /// <summary>
+    /// 粗估 token 数：中文 1 字 1 token，其他 3 字符 1 token（保守）。
+    /// 只用于判断要不要压缩，宁可比真实值偏高。
+    /// </summary>
+    private static int EstimateTokens(IReadOnlyList<AiMessage> messages)
+    {
+        var total = 0;
+
+        foreach (var message in messages)
+        {
+            total += 4 + EstimateText(message.Content);
+
+            if (!string.IsNullOrEmpty(message.Reasoning))
+            {
+                total += EstimateText(message.Reasoning) / 2;
+            }
+
+            foreach (var call in message.ToolCalls ?? new List<AiToolCall>())
+            {
+                total += 8 + EstimateText(call.Arguments);
+            }
+        }
+
+        return total;
+    }
+
+    private static int EstimateText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return 0;
+        }
+
+        var cjk = 0;
+
+        foreach (var ch in text)
+        {
+            if (ch >= 0x4E00 && ch <= 0x9FFF)
+            {
+                cjk++;
+            }
+        }
+
+        return cjk + (text.Length - cjk) / 3;
+    }
+
+    /// <summary>
+    /// 上下文超预算时自动压缩。
+    /// <para>
+    /// <b>只改 <see cref="AiMessage.Content"/>（回传给模型的），不动 <see cref="AiMessage.DisplayContent"/>（界面显示的）</b>，
+    /// 所以界面上历史一条不少，发出去的内容会瘦。
+    /// </para>
+    /// <para>
+    /// 三级：① 旧工具结果截短 → ② 早期对话折叠成摘要 → ③ 还超就丢最早几轮。
+    /// 工具调用与结果必须成对，所以裁剪一律按「轮」为单位。
+    /// </para>
+    /// </summary>
+    private void CompactHistoryIfNeeded()
+    {
+        if (_history.Count == 0)
+        {
+            return;
+        }
+
+        var before = EstimateTokens(_history);
+
+        if (before < ContextBudgetTokens)
+        {
+            return;
+        }
+
+        var actions = new List<string>();
+
+        var trimmed = TrimOldToolResults();
+        if (trimmed > 0)
+        {
+            actions.Add($"截短 {trimmed} 条旧工具结果");
+        }
+
+        if (EstimateTokens(_history) >= ContextBudgetTokens && _history.Count > KeepRecentMessages)
+        {
+            if (FoldOldMessages())
+            {
+                actions.Add($"折叠 {_history.Count} 条早期消息");
+            }
+        }
+
+        if (EstimateTokens(_history) >= ContextHardLimitTokens)
+        {
+            var dropped = DropOldestRounds();
+            if (dropped > 0)
+            {
+                actions.Add($"丢弃最早 {dropped} 轮");
+            }
+        }
+
+        var after = EstimateTokens(_history);
+        StatusText = $"上下文已压缩：约 {before:N0} → {after:N0} tokens（{string.Join("；", actions)}）";
+    }
+
+    /// <summary>截短较旧的工具结果，最近几轮保持原样。</summary>
+    private int TrimOldToolResults()
+    {
+        var cutoff = Math.Max(0, _history.Count - KeepRecentToolRounds * 2);
+        var count = 0;
+
+        for (var i = 0; i < cutoff; i++)
+        {
+            var message = _history[i];
+
+            if (message.Role != "tool" || (message.Content?.Length ?? 0) <= OldToolKeepChars)
+            {
+                continue;
+            }
+
+            var original = message.Content!.Length;
+            message.Content = message.Content![..OldToolKeepChars]
+                              + $"{Environment.NewLine}…（已省略 {original - OldToolKeepChars} 字）";
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>把早期消息折叠成一条摘要，不调模型（省一次请求，也不会失败）。</summary>
+    private bool FoldOldMessages()
+    {
+        var keepFrom = Math.Max(0, _history.Count - KeepRecentMessages);
+
+        // 往前扩到轮边界（user 消息是轮首），别把一轮劈开
+        while (keepFrom > 0 && _history[keepFrom].Role != "user")
+        {
+            keepFrom--;
+        }
+
+        if (keepFrom <= 1)
+        {
+            return false;
+        }
+
+        var summary = BuildSummary(_history.Take(keepFrom).ToList());
+
+        _history = _history.Skip(keepFrom).ToList();
+        _history.Insert(0, new AiMessage
+        {
+            Role = "user",
+            Content = "【早前对话摘要（原文已压缩，供你回忆上下文）】" + Environment.NewLine + summary,
+            DisplayContent = "【早前对话摘要】",
+        });
+
+        return true;
+    }
+
+    private static string BuildSummary(IReadOnlyList<AiMessage> old)
+    {
+        var builder = new System.Text.StringBuilder();
+
+        foreach (var message in old)
+        {
+            var text = message.DisplayContent ?? message.Content;
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            var flat = text.Replace("\r", " ").Replace("\n", " ").Trim();
+
+            while (flat.Contains("  "))
+            {
+                flat = flat.Replace("  ", " ");
+            }
+
+            if (flat.Length > SummaryItemChars)
+            {
+                flat = flat[..SummaryItemChars] + "…";
+            }
+
+            var who = message.Role switch
+            {
+                "user" => "用户",
+                "assistant" => "你",
+                "tool" => "工具",
+                _ => "系统",
+            };
+
+            builder.Append("- ").Append(who).Append("：").AppendLine(flat);
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    /// <summary>丢最早几轮（以 user 为轮首）。</summary>
+    private int DropOldestRounds()
+    {
+        var rounds = 0;
+        var dropUntil = 0;
+
+        for (var i = 0; i < _history.Count && rounds < 4; i++)
+        {
+            if (_history[i].Role == "user" && i > 0)
+            {
+                rounds++;
+                dropUntil = i;
+            }
+        }
+
+        if (dropUntil <= 1)
+        {
+            return 0;
+        }
+
+        _history = _history.Skip(dropUntil).ToList();
+        return rounds;
+    }
     private CancellationTokenSource? _cts;
     private bool _writesApprovedForSession;
     private readonly object _persistLock = new();
@@ -852,6 +1085,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         };
         _history.Add(userMessage);
         Messages.Add(new ChatItem { Role = "user", Content = displayText });
+
+        // 长对话会把 _history 撑爆模型窗口，发请求前先压一遍
+        CompactHistoryIfNeeded();
 
         if (SelectedConversation is not null && SelectedConversation.Title == "新对话")
         {

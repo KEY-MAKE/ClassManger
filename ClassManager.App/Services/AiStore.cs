@@ -150,9 +150,22 @@ public sealed class AiStore
             }
 
             Directory.CreateDirectory(_dir);
-            File.WriteAllText(
-                ConversationsPath,
-                JsonSerializer.Serialize(conversations, Options));
+
+            // 先写临时文件再原子替换。直接 WriteAllText 会在写入期间独占文件，
+            // 此时任何读者（另一个实例、自动保存、测试断言）都会拿到「文件被占用」。
+            var json = JsonSerializer.Serialize(conversations, Options);
+            var temp = ConversationsPath + ".tmp";
+
+            File.WriteAllText(temp, json);
+
+            if (File.Exists(ConversationsPath))
+            {
+                File.Replace(temp, ConversationsPath, destinationBackupFileName: null);
+            }
+            else
+            {
+                File.Move(temp, ConversationsPath);
+            }
 
             LastSaveError = null;
             return true;

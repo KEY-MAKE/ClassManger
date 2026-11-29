@@ -557,6 +557,27 @@ public sealed class AiAnomalyRoundTests : IDisposable
     /// 不会每一轮都把「用户说过的话」回传给模型。
     /// </summary>
 
+    /// <summary>
+    /// 读落盘文件，容忍后台写盘期间的短暂占用。
+    /// <para>Persist 是后台 fire-and-forget 写，断言可能撞上「文件被占用」，重试即可。</para>
+    /// </summary>
+    private static async Task<string> ReadWhenStableAsync(string path)
+    {
+        for (var i = 0; i < 80; i++)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException)
+            {
+                await Task.Delay(20);
+            }
+        }
+
+        return File.ReadAllText(path);
+    }
+
     [Fact]
     public async Task Current_behaviour_correction_prompt_is_persisted_to_disk()
     {
@@ -574,17 +595,19 @@ public sealed class AiAnomalyRoundTests : IDisposable
             await Task.Delay(50);
         }
 
+        var json = string.Empty;
+
         for (var i = 0; i < 20; i++)
         {
-            if (File.ReadAllText(path).Contains(AiInternalMarkup.SystemCorrectionMarker, StringComparison.Ordinal))
+            json = await ReadWhenStableAsync(path);
+
+            if (json.Contains(AiInternalMarkup.SystemCorrectionMarker, StringComparison.Ordinal))
             {
                 break;
             }
 
             await Task.Delay(50);
         }
-
-        var json = File.ReadAllText(path);
 
         // 修复后：落盘的纠错提示带内部标记（可被识别），恢复时会被过滤
         Assert.Contains(AiInternalMarkup.SystemCorrectionMarker, json, StringComparison.Ordinal);
