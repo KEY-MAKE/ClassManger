@@ -113,6 +113,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             git commit -m "chore: 更新更新清单 ${{ github.ref_name }}"
 
+            # 先同步再推：tag 构建期间 main 可能已经被别的提交推进过
+            # （比如开发者本地合并、或上一次构建的清单提交），
+            # 直接 push 会因非快进而整个步骤失败 —— v0.61 就是这么挂的。
+            git pull --rebase --autostash origin main
+
             # 必须显式指定目标分支：tag 触发时 checkout 处于 detached HEAD，
             # 直接 `git push` 会报「You are not currently on a branch.」
             git push origin HEAD:main

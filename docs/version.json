@@ -1,14 +1,14 @@
 {
-  "version": "0.60",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
-  "size": 83152831,
-  "sha256": "e9e1e9960d09e6baec536d3c551f271375545a8e81753e24dccf089b25e427e2",
-  "notes": "chore: 更新 AI 凭据为最新的 7 把 key（AES 加密嵌入）",
+  "version": "0.61",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
+  "size": 83162559,
+  "sha256": "5941e8994f5d65deca728a77110a4ddc0f75ec78b37c4a2922c4dc66806d7203",
+  "notes": "0.61：评讲课件模板恢复文理双选；凭据控制台改米色复古主题；AI 凭据支持远程热更新",
   "publishedAt": "2026-11-29",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
