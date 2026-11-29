@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClassManager AI 凭据控制台</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1c1f24;
+    --panel-2: #23272e;
+    --line: #313640;
+    --text: #e6e8ec;
+    --muted: #99a1ad;
+    --accent: #4c8dff;
+    --ok: #3ecf8e;
+    --warn: #f2b53c;
+    --err: #f0616d;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 20px 64px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+
+  main { max-width: 760px; margin: 0 auto; }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: .5px;
+  }
+
+  .lead { margin: 0 0 24px; color: var(--muted); font-size: 13px; }
+
+  fieldset {
+    margin: 0 0 16px;
+    padding: 16px 18px 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  legend {
+    padding: 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  label.row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  textarea, input[type="text"], input[type="password"] {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 13px;
+    outline: none;
+  }
+
+  textarea { min-height: 132px; resize: vertical; }
+
+  textarea:focus, input:focus { border-color: var(--accent); }
+
+  .tip { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+
+  .actions { display: flex; gap: 12px; margin: 20px 0 0; flex-wrap: wrap; }
+
+  button {
+    padding: 10px 20px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.secondary {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--text);
+  }
+
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+
+  button:disabled { opacity: .55; cursor: progress; }
+
+  #status {
+    margin-top: 18px;
+    padding: 14px 16px;
+    min-height: 60px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--line);
+    border-radius: 8px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  #status.ok { border-left-color: var(--ok); }
+  #status.warn { border-left-color: var(--warn); }
+  #status.err { border-left-color: var(--err); }
+  #status .k { color: var(--muted); }
+  #status .v { color: var(--text); }
+  #status .g { color: var(--ok); }
+  #status .r { color: var(--err); }
+  #status .y { color: var(--warn); }
+
+  #selfTest { display: none; }
+
+  footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
+  footer code { color: #b8c0cc; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ClassManager AI 凭据控制台</h1>
+  <p class="lead">换 key 只需三步：粘贴新 key → 加密 → 推到 GitHub 私有 Gist。老师下次启动软件会自动拉取生效，不用重新发版。</p>
+
+  <fieldset>
+    <legend>① API Key（每行一个，sk- 开头）</legend>
+    <textarea id="keys" spellcheck="false" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx&#10;sk-yyyyyyyyyyyyyyyyyyyyyyyy"></textarea>
+    <p class="tip" id="keyCount">尚未输入</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>② GitHub Token（只存在这台电脑，不会上传）</legend>
+    <input type="password" id="token" spellcheck="false" autocomplete="off" placeholder="ghp_…（需要 gist 权限）">
+    <label class="row"><input type="checkbox" id="remember" checked> 记住（存到本机 localStorage，下次自动填好）</label>
+    <p class="tip">Token 只用于调用 GitHub API 更新这个 Gist，不会写进任何文件、不会发给第三方。</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>③ Gist ID</legend>
+    <input type="text" id="gistId" spellcheck="false" value="844295773f13f7853fad8f505ffd55b7">
+    <p class="tip">私有 Gist 的 ID（网址 gist.github.com/&lt;用户名&gt;/<b>这一段</b>）。文件固定为 <code>config.txt</code>。</p>
+  </fieldset>
+
+  <div class="actions">
+    <button id="btnPush">加密并推送</button>
+    <button id="btnTest" class="secondary">测试解密</button>
+    <button id="selfTest" class="secondary">自检</button>
+  </div>
+
+  <div id="status">就绪。</div>
+
+  <footer>
+    加密格式：<code>Base64(IV(16) + AES-256-CBC(PKCS7(JSON)))</code>，密钥 <code>HKDF-SHA256</code> 派生，
+    与 <code>tools/encrypt-credentials.py</code> 和 <code>AiCredentialVault.cs</code> 字节级一致。
+  </footer>
+</main>
+
+<script>
+'use strict';
+
+/* ==========================================================================
+   一、加密核心 —— 必须与 encrypt-credentials.py / AiCredentialVault.cs 完全一致
+   --------------------------------------------------------------------------
+   passphrase = "cm" + "-ai-" + "vault" + "-2026" + "-K#9" + "xQ7"
+   key        = HKDF-SHA256(ikm=passphrase, salt="classmanager-ai-vault",
+                            info="credentials", len=32)
+   iv         = 16 字节随机
+   ciphertext = AES-256-CBC(PKCS7(明文 UTF-8), key, iv)     ← Web Crypto 自动做 PKCS7
+   输出        = Base64(iv || ciphertext)，标准 Base64，无换行、非 URL-safe
+   ========================================================================== */
+
+const PASSPHRASE_PARTS = ['cm', '-ai-', 'vault', '-2026', '-K#9', 'xQ7'];
+const SALT_TEXT = 'classmanager-ai-vault';
+const INFO_TEXT = 'credentials';
+
+/* 自检向量：iv = 16 个 0x00，明文 = {"test":"1"}，期望值与 Python 参考实现相同 */
+const VECTOR_IV = new Uint8Array(16);
+const VECTOR_PLAIN = '{"test":"1"}';
+const VECTOR_EXPECTED = 'AAAAAAAAAAAAAAAAAAAAAMkoBTLbjxOxMY3LcZIc3VU=';
+
+const FILE_NAME = 'config.txt';
+const GIST_API = 'https://api.github.com/gists/';
+
+/* 解不开 Gist 里的旧内容时用的兜底结构（只有模型目录，没有 key） */
+const DEFAULT_STRUCTURE = {
+  baseUrl: 'https://discovery-api.intern-ai.org.cn/v1',
+  model: 'deepseek-v4.1-flash-1017',
+  fallbacks: ['Sage-S2.1-Flash', 'glm-5.3', 'kimi-k3.1-pro'],
+  models: [
+    { id: 'deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash', cost: 1, note: '日常主力，性价比最高' },
+    { id: 'Sage-S2.1-Flash', label: 'Sage S2.1 Flash', cost: 1, note: '备用通道，额度独立' },
+    { id: 'glm-5.3', label: 'GLM-5.3', cost: 2, note: '中文强，额度中等' },
+    { id: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', cost: 2, note: '长文本处理稳' },
+    { id: 'qwen3.8-27b', label: 'Qwen3.8 27B', cost: 3, note: '推理型：思考也耗 token，长文易空返回' }
+  ]
+};
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+/** 派生 32 字节 AES 密钥（HKDF-SHA256，与 Python 的 HKDF.derive 一致）。 */
+async function deriveAesKey() {
+  const ikm = textEncoder.encode(PASSPHRASE_PARTS.join(''));
+  const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: textEncoder.encode(SALT_TEXT),
+    info: textEncoder.encode(INFO_TEXT)
+  }, base, 256);
+  return crypto.subtle.importKey('raw', bits, { name: 'AES-CBC' }, false, ['encrypt', 'decrypt']);
+}
+
+function toBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/** 加密：返回 Base64(iv || ciphertext)。iv 传入时用固定的（自检用），否则随机。 */
+async function encryptText(plainText, fixedIv) {
+  const key = await deriveAesKey();
+  const iv = fixedIv ? Uint8Array.from(fixedIv) : crypto.getRandomValues(new Uint8Array(16));
+  // 注意：Web Crypto 的 AES-CBC 自动做 PKCS7 填充，千万不要手动补
+  const cipher = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-CBC', iv }, key, textEncoder.encode(plainText)));
+
+  const out = new Uint8Array(iv.length + cipher.length);
+  out.set(iv, 0);
+  out.set(cipher, iv.length);
+  return toBase64(out);
+}
+
+/** 解密：入参是 Base64(iv || ciphertext)，返回明文文本。 */
+async function decryptText(token) {
+  const clean = String(token || '').replace(/\s+/g, '');
+  if (clean.length === 0) {
+    throw new Error('内容为空');
+  }
+  const raw = fromBase64(clean);
+  if (raw.length < 32) {
+    throw new Error('密文长度不对（' + raw.length + ' 字节）');
+  }
+  const key = await deriveAesKey();
+  const iv = raw.subarray(0, 16);
+  const body = raw.subarray(16);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, body);
+  return textDecoder.decode(new Uint8Array(plain));
+}
+
+/* ==========================================================================
+   二、业务逻辑：拼 payload / 调 GitHub API
+   ========================================================================== */
+
+function status(kind, lines) {
+  const box = document.getElementById('status');
+  box.className = kind || '';
+  box.innerHTML = lines.join('\n');
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function line(key, value) {
+  return '<span class="k">' + esc(key) + '</span> <span class="v">' + esc(value) + '</span>';
+}
+
+/** 读取输入框里的 key：每行一个，只收 sk- 开头的非空行，去重保序。 */
+function readKeys() {
+  const seen = new Set();
+  const keys = [];
+  for (const rawLine of document.getElementById('keys').value.split(/\r?\n/)) {
+    const key = rawLine.trim();
+    if (!key || key.startsWith('#') || !key.startsWith('sk-')) {
+      continue;
+    }
+    if (!seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function readGistId() {
+  const id = document.getElementById('gistId').value.trim();
+  if (!/^[0-9a-f]{8,64}$/i.test(id)) {
+    throw new Error('Gist ID 看起来不对：' + (id || '（空）'));
+  }
+  return id;
+}
+
+function readToken() {
+  const token = document.getElementById('token').value.trim();
+  if (!token) {
+    throw new Error('请先填 GitHub Token（需要 gist 权限）');
+  }
+  return token;
+}
+
+async function githubGet(gistId, token) {
+  const response = await fetch(GIST_API + encodeURIComponent(gistId), {
+    method: 'GET',
+    headers: {
+      'Authorization': 'token ' + token,
+      'Accept': 'application/vnd.github+json'
+    },
+    cache: 'no-store'
+  });
+
+  const body = await response.text();
+
+  if (!response.ok) {
+    throw new Error('读取 Gist 失败：HTTP ' + response.status + '\n' + body.slice(0, 400));
+  }
+
+  return { json: JSON.parse(body), bodyLength: body.length };
+}
+
+/** 从 Gist 响应里取出 config.txt 的 content（超长时 GitHub 会截断，这里只提示）。 */
+function pickFile(gistJson, fileName) {
+  const files = (gistJson && gistJson.files) || {};
+  const names = Object.keys(files);
+  let hit = names.find(n => n.toLowerCase() === String(fileName).toLowerCase());
+  if (!hit) {
+    return { name: null, content: '', names };
+  }
+  const file = files[hit] || {};
+  if (file.truncated && !file.content) {
+    return { name: hit, content: '', names, truncated: true, rawUrl: file.raw_url };
+  }
+  return { name: hit, content: file.content || '', names, truncated: !!file.truncated, rawUrl: file.raw_url };
+}
+
+async function githubPatch(gistId, token, fileName, content) {
+  const payload = { files: {} };
+  payload.files[fileName] = { content: content };
+
+  const response = await fetch(GIST_API + encodeURIComponent(gistId), {
+    method: 'PATCH',
+    headers: {
+      'Authorization': 'token ' + token,
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const body = await response.text();
+
+  if (!response.ok) {
+    throw new Error('推送失败：HTTP ' + response.status + '\n' + body.slice(0, 400));
+  }
+
+  return body;
+}
+
+/* ==========================================================================
+   三、按钮行为
+   ========================================================================== */
+
+async function onPush() {
+  const btn = document.getElementById('btnPush');
+  const testBtn = document.getElementById('btnTest');
+  btn.disabled = true;
+  testBtn.disabled = true;
+
+  try {
+    const keys = readKeys();
+    if (keys.length === 0) {
+      throw new Error('没有识别到 key（每行一个，必须以 sk- 开头）');
+    }
+
+    const gistId = readGistId();
+    const token = readToken();
+
+    status('warn', ['<span class="y">① 读取 Gist 现有内容…</span>']);
+
+    let base = null;
+    let beforeLength = 0;
+    let beforeState = '';
+
+    try {
+      const got = await githubGet(gistId, token);
+      const file = pickFile(got.json, FILE_NAME);
+      beforeLength = file.content.length;
+
+      if (!file.name) {
+        beforeState = 'Gist 里没有 ' + FILE_NAME + '（现有文件：' + (file.names.join('、') || '无') + '），将新建';
+      } else if (file.truncated) {
+        beforeState = '现有文件过大被 GitHub 截断，无法解出旧结构，用内置默认结构';
+      } else if (!file.content.trim()) {
+        beforeState = '现有文件是空的，用内置默认结构';
+      } else {
+        try {
+          const plain = await decryptText(file.content);
+          const parsed = JSON.parse(plain);
+          if (parsed && typeof parsed === 'object') {
+            base = parsed;
+            beforeState = '已解开现有内容（' + (Array.isArray(parsed.keys) ? parsed.keys.length : 0) + ' 把 key）';
+          }
+        } catch (ex) {
+          beforeState = '现有内容解不开（' + ex.message + '），保留旧的 baseUrl/model/models，只换 keys';
+        }
+      }
+    } catch (ex) {
+      // 读不到现有内容也要能推（否则换 key 的第一个动作就卡死）
+      beforeState = '读取现有内容失败（' + String(ex.message).split('\n')[0] + '），用内置默认结构继续';
+    }
+
+    // 合并：baseUrl / model / fallbacks / models 沿用旧的，只替换 keys。
+    // remote 字段（含 token）绝不写进 Gist —— Gist 里只放模型目录 + keys 的密文。
+    const merged = {
+      baseUrl: (base && base.baseUrl) || DEFAULT_STRUCTURE.baseUrl,
+      model: (base && base.model) || DEFAULT_STRUCTURE.model,
+      fallbacks: (base && Array.isArray(base.fallbacks) && base.fallbacks.length ? base.fallbacks : DEFAULT_STRUCTURE.fallbacks),
+      models: (base && Array.isArray(base.models) && base.models.length ? base.models : DEFAULT_STRUCTURE.models),
+      keys: keys
+    };
+
+    const plainJson = JSON.stringify(merged);
+    const cipherText = await encryptText(plainJson);
+
+    // 推之前先自解一遍，避免把推不回去的密文送到云端
+    const verify = JSON.parse(await decryptText(cipherText));
+    if (!Array.isArray(verify.keys) || verify.keys.length !== keys.length) {
+      throw new Error('自检失败：加密后的内容解不回来（不推送）');
+    }
+
+    status('warn', [
+      '<span class="y">② 推送密文到 Gist…</span>',
+      line('明文', plainJson.length + ' 字符'),
+      line('密文', cipherText.length + ' 字符')
+    ]);
+
+    await githubPatch(gistId, token, FILE_NAME, cipherText);
+
+    status('ok', [
+      '<span class="g">已推送。老师下次启动软件自动生效。</span>',
+      '',
+      line('模型', merged.model + '（目录 ' + merged.models.length + ' 项）'),
+      line('key 数量', keys.length + ' 把'),
+      line('旧内容', beforeLength + ' 字符'),
+      line('新内容', cipherText.length + ' 字符'),
+      line('旧内容状态', beforeState),
+      '',
+      '<span class="k">软件侧：启动时后台拉取 → 解密 → 写本机缓存（24 小时内不重复拉）。</span>'
+    ]);
+  } catch (ex) {
+    status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
+  } finally {
+    btn.disabled = false;
+    testBtn.disabled = false;
+  }
+}
+
+async function onTest() {
+  const btn = document.getElementById('btnPush');
+  const testBtn = document.getElementById('btnTest');
+  btn.disabled = true;
+  testBtn.disabled = true;
+
+  try {
+    // ① 固定 iv 的测试向量：必须和 Python / C# 算出来一模一样
+    const vector = await encryptText(VECTOR_PLAIN, VECTOR_IV);
+    const vectorOk = vector === VECTOR_EXPECTED;
+
+    const lines = [
+      '<span class="k">测试向量（iv = 16 个 0x00，明文 {"test":"1"}）</span>',
+      line('  本页算出', vector),
+      line('  参考值', VECTOR_EXPECTED),
+      vectorOk
+        ? '<span class="g">  一致 ✓（与 Python 参考实现字节级相同）</span>'
+        : '<span class="r">  不一致 ✗（Python / C# 会解不开，别推送）</span>',
+      ''
+    ];
+
+    // ② 用固定 iv 再解一遍，验证解密路径本身
+    const back = await decryptText(vector);
+    lines.push(line('  回解', back === VECTOR_PLAIN ? '一致 ✓' : '不一致 ✗ ' + JSON.stringify(back)));
+    lines.push('');
+
+    // ③ 当前输入的真实内容：先拼一份完整 JSON，加密再解回来
+    const keys = readKeys();
+    const payload = {
+      baseUrl: DEFAULT_STRUCTURE.baseUrl,
+      model: DEFAULT_STRUCTURE.model,
+      fallbacks: DEFAULT_STRUCTURE.fallbacks,
+      models: DEFAULT_STRUCTURE.models,
+      keys: keys.length > 0 ? keys : ['sk-占位用于测试解密']
+    };
+    const plainJson = JSON.stringify(payload);
+    const cipherText = await encryptText(plainJson);
+    const roundTrip = await decryptText(cipherText);
+    let roundOk = false;
+    let roundKeys = 0;
+    try {
+      const parsed = JSON.parse(roundTrip);
+      roundKeys = Array.isArray(parsed.keys) ? parsed.keys.length : 0;
+      roundOk = roundTrip === plainJson;
+    } catch (ex) {
+      roundOk = false;
+    }
+
+    lines.push('<span class="k">当前内容往返（随机 iv）</span>');
+    lines.push(line('  明文', plainJson.length + ' 字符（' + keys.length + ' 把 key）'));
+    lines.push(line('  密文', cipherText.length + ' 字符'));
+    lines.push(line('  回解', roundOk ? '一致 ✓（' + roundKeys + ' 把 key）' : '不一致 ✗'));
+    lines.push('');
+    lines.push(vectorOk && roundOk
+      ? '<span class="g">全部通过：这套加密结果能被软件正确解开。</span>'
+      : '<span class="r">有项目失败，先别推送。</span>');
+
+    status(vectorOk && roundOk ? 'ok' : 'err', lines);
+    return vectorOk && roundOk;
+  } catch (ex) {
+    status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
+    return false;
+  } finally {
+    btn.disabled = false;
+    testBtn.disabled = false;
+  }
+}
+
+/* ==========================================================================
+   四、自检入口（控制台函数 + 隐藏按钮，自动化验收用）
+   window.__selfTest() → Promise<{vectorOk, vector, expected, roundTripOk}>
+   ========================================================================== */
+window.__selfTest = async function () {
+  const vector = await encryptText(VECTOR_PLAIN, VECTOR_IV);
+  const back = await decryptText(vector);
+  const payload = JSON.stringify({ keys: ['sk-selftest'], model: 'm' });
+  const roundTrip = await decryptText(await encryptText(payload));
+  return {
+    vectorOk: vector === VECTOR_EXPECTED,
+    vector: vector,
+    expected: VECTOR_EXPECTED,
+    vectorDecryptOk: back === VECTOR_PLAIN,
+    roundTripOk: roundTrip === payload
+  };
+};
+
+/* ==========================================================================
+   五、初始化：Token 存取 / 计数 / 启动自检
+   ========================================================================== */
+const STORAGE_KEY = 'classmanager.ai.console.token';
+
+function loadToken() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      document.getElementById('token').value = saved;
+      document.getElementById('remember').checked = true;
+    }
+  } catch (ex) {
+    // 某些浏览器在 file:// 下禁 localStorage，忽略即可：Token 就只留在这个页面的内存里
+  }
+}
+
+function saveToken() {
+  try {
+    const remember = document.getElementById('remember').checked;
+    const token = document.getElementById('token').value.trim();
+    if (remember && token) {
+      localStorage.setItem(STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch (ex) {
+    // 忽略
+  }
+}
+
+function refreshKeyCount() {
+  const keys = readKeys();
+  const total = document.getElementById('keys').value.split(/\r?\n/).filter(l => l.trim()).length;
+  const el = document.getElementById('keyCount');
+  if (total === 0) {
+    el.textContent = '尚未输入';
+  } else if (keys.length === total) {
+    el.textContent = '识别到 ' + keys.length + ' 把 key';
+  } else {
+    el.textContent = '识别到 ' + keys.length + ' 把 key（有 ' + (total - keys.length) + ' 行不以 sk- 开头，已忽略）';
+  }
+}
+
+document.getElementById('btnPush').addEventListener('click', onPush);
+document.getElementById('btnTest').addEventListener('click', onTest);
+document.getElementById('selfTest').addEventListener('click', async () => {
+  const r = await window.__selfTest();
+  console.log('[selfTest]', r);
+  status(r.vectorOk && r.roundTripOk ? 'ok' : 'err', [JSON.stringify(r, null, 2)]);
+});
+document.getElementById('token').addEventListener('change', saveToken);
+document.getElementById('remember').addEventListener('change', saveToken);
+document.getElementById('keys').addEventListener('input', refreshKeyCount);
+
+loadToken();
+refreshKeyCount();
+
+// 打开就自检一次：加密算错了要立刻知道，别等推上去才发现解不开
+(async () => {
+  if (!window.crypto || !window.crypto.subtle) {
+    status('err', [
+      '<span class="r">当前浏览器不提供 Web Crypto（crypto.subtle）。</span>',
+      '<span class="k">Chrome / Edge 用 file:// 打开是可以的；若仍报这个错，请换 Chrome / Edge 新版本打开本文件。</span>'
+    ]);
+    return;
+  }
+
+  try {
+    const r = await window.__selfTest();
+    status(r.vectorOk && r.roundTripOk ? 'ok' : 'err', [
+      r.vectorOk && r.roundTripOk
+        ? '<span class="g">自检通过：本页加密结果与 Python / C# 参考实现一致。</span>'
+        : '<span class="r">自检失败：加密结果对不上参考向量，先别推送。</span>',
+      line('向量', r.vector),
+      line('参考', r.expected),
+      '',
+      '<span class="k">填好 key 和 Token 后点「加密并推送」。</span>'
+    ]);
+  } catch (ex) {
+    status('err', ['<span class="r">自检异常：' + esc(ex.message) + '</span>']);
+  }
+})();
+</script>
+</body>
+</html>

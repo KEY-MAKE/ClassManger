@@ -153,6 +153,12 @@ public sealed class AiCredentials
     public List<string> Fallbacks { get; init; } = new();
 
     public List<string> Keys { get; init; } = new();
+
+    /// <summary>
+    /// 远程凭据设置（私有 Gist）。只有内置那份配置里有它 ——
+    /// 从 Gist 拉回来的内容刻意不带 remote，token 没必要往外扩散。
+    /// </summary>
+    public RemoteConfig? Remote { get; init; }
 }
 
 public sealed class AiChatService : IAiChatService
@@ -164,12 +170,19 @@ public sealed class AiChatService : IAiChatService
     private int _activeKeyIndex;
     private string _preferredModel = string.Empty;
     private bool _lastQuotaExhausted;
-    private readonly List<AiModelOption> _availableModels = new();
+
+    /// <summary>
+    /// 模型目录。整体替换而不是就地增删 —— 后台线程刷新凭据时会重建它，
+    /// 界面线程同时在读，换引用是原子的，列表本身不会被改到一半。
+    /// </summary>
+    private volatile List<AiModelOption> _availableModels = new();
 
     public AiChatService()
     {
+        // 构造函数里只做本地读盘（远程拉取在启动后由 App 后台触发），
+        // 免得断网时启动卡 10 秒。
         _credentials = LoadCredentials();
-        BuildAvailableModels();
+        _availableModels = BuildAvailableModels(_credentials);
 
         // 万一服务端对响应做了 gzip/deflate/br 压缩而没被解压，读到的就是乱码；
         // 显式开启自动解压，把这种可能性排除掉。
@@ -202,7 +215,7 @@ public sealed class AiChatService : IAiChatService
             _credentials = LoadCredentials();
             _activeKeyIndex = 0;
             _lastErrorSummary = string.Empty;
-            BuildAvailableModels();
+            _availableModels = BuildAvailableModels(_credentials);
         }
         catch
         {
@@ -211,35 +224,62 @@ public sealed class AiChatService : IAiChatService
     }
 
     /// <summary>
-    /// 把凭据里的模型目录铺到 <see cref="AvailableModels"/>。
+    /// 从开发者维护的私有 Gist 后台拉一次新凭据；成功就立刻生效。
+    /// <para>
+    /// 启动时由 <c>App</c> 在主窗口显示之后 fire-and-forget 调用，
+    /// 所有异常都吞掉：断网、超时、token 失效只意味着「这次没换到新 key」，
+    /// 继续用本机缓存或内置密文即可，绝不能让 AI 功能不可用。
+    /// </para>
+    /// </summary>
+    public async Task RefreshRemoteCredentialsAsync()
+    {
+        try
+        {
+            var refreshed = await AiCredentialVault
+                .RefreshFromRemoteAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+
+            if (refreshed)
+            {
+                ReloadCredentials();
+            }
+        }
+        catch
+        {
+            // 静默：远程刷新失败不影响本地任何功能
+        }
+    }
+
+    /// <summary>
+    /// 把凭据里的模型目录铺成列表。
     /// 没配 models 的老格式就退化成「首选 + 备用」，保证下拉框不为空。
     /// </summary>
-    private void BuildAvailableModels()
+    private static List<AiModelOption> BuildAvailableModels(AiCredentials credentials)
     {
-        _availableModels.Clear();
+        var models = new List<AiModelOption>();
 
-        if (_credentials.Models.Count > 0)
+        if (credentials.Models.Count > 0)
         {
-            _availableModels.AddRange(_credentials.Models);
-            return;
+            models.AddRange(credentials.Models);
+            return models;
         }
 
-        if (!string.IsNullOrWhiteSpace(_credentials.Model))
+        if (!string.IsNullOrWhiteSpace(credentials.Model))
         {
-            _availableModels.Add(new AiModelOption
+            models.Add(new AiModelOption
             {
-                Id = _credentials.Model,
-                Label = _credentials.Model,
+                Id = credentials.Model,
+                Label = credentials.Model,
                 Cost = 1,
             });
         }
 
-        foreach (var fallback in _credentials.Fallbacks)
+        foreach (var fallback in credentials.Fallbacks)
         {
             if (!string.IsNullOrWhiteSpace(fallback)
-                && !_availableModels.Exists(m => string.Equals(m.Id, fallback, StringComparison.OrdinalIgnoreCase)))
+                && !models.Exists(m => string.Equals(m.Id, fallback, StringComparison.OrdinalIgnoreCase)))
             {
-                _availableModels.Add(new AiModelOption
+                models.Add(new AiModelOption
                 {
                     Id = fallback,
                     Label = fallback,
@@ -247,6 +287,8 @@ public sealed class AiChatService : IAiChatService
                 });
             }
         }
+
+        return models;
     }
 
     /// <summary>最近一次成功调用实际用的模型（主模型配额耗尽时会变成 fallback 那个）。</summary>
@@ -1043,10 +1085,10 @@ public sealed class AiChatService : IAiChatService
 
     private static AiCredentials LoadCredentials()
     {
-        // 凭据来源有两层：
-        //   ① %AppData%\ClassManager\ai-credentials.json（用户自填，明文，优先级高）
-        //   ② 程序内置的 AES 密文（credentials.enc，sk- 扫不出来）
-        // 具体逻辑都在 AiCredentialVault 里，这里只管拿结果。
+        // 凭据来源有三层（细节都在 AiCredentialVault 里，这里只管拿结果）：
+        //   ① %AppData%\ClassManager\ai-credentials.remote.json（远程缓存，24 小时内有效）
+        //   ② %AppData%\ClassManager\ai-credentials.json（用户自填，明文）
+        //   ③ 程序内置的 AES 密文（credentials.enc，sk- 扫不出来）
         var json = AiCredentialVault.ReadJson();
 
         return AiCredentialVault.Parse(json) ?? new AiCredentials();

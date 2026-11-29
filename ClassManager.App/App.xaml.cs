@@ -225,6 +225,21 @@ public partial class App : Application
         // 恢复上次导入的名单（用户不做任何操作就能直接点名）
         _ = viewModel.RestoreLastRosterAsync();
 
+        // 远程凭据（开发者私有 Gist）：主窗口显示后再后台拉，绝不阻塞启动。
+        // 拉到就换成最新 key，拉不到（断网/超时/token 失效）就用本机缓存或内置密文，
+        // 所以这里 fire-and-forget，不 await、不提示、不影响任何本地功能。
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await AppServices.RefreshAiFromRemoteAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // 静默：远程刷新失败不能让 AI 功能不可用
+            }
+        });
+
         // 启动时静默检查更新（可在「关于 → 更新源设置」里关闭）
         _ = viewModel.CheckUpdateOnStartupAsync();
 

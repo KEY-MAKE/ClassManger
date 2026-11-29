@@ -33,6 +33,20 @@ public static class AppServices
         }
     }
 
+    /// <summary>
+    /// 后台从远程（开发者维护的私有 Gist）刷新 AI 凭据。
+    /// <para>
+    /// 只该在启动时 fire-and-forget 调用：内部超时 10 秒、异常全部吞掉，
+    /// 拉不到就继续用本机缓存或内置密文。返回值仅表示「这次有没有换成新 key」。
+    /// </para>
+    /// </summary>
+    public static Task RefreshAiFromRemoteAsync()
+    {
+        return Ai is AiChatService concrete
+            ? concrete.RefreshRemoteCredentialsAsync()
+            : Task.CompletedTask;
+    }
+
     /// <summary>广播点名状态变化。</summary>
     public static void NotifyRollCallChanged()
     {

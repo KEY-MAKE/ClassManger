@@ -30,6 +30,7 @@ public partial class AiKeySettingsWindow : Window
 
         SourceText.Text = source switch
         {
+            "remote" => "当前：使用云端共享额度（开发者统一维护，启动时自动更新）",
             "user" => "当前：正在使用你自己填写的 Key",
             "builtin" => "当前：使用程序内置的共享额度",
             _ => "当前：不可用（没找到任何 Key）",
