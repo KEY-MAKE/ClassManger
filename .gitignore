@@ -32,3 +32,6 @@ docs/*.exe
 # AI 凭据：绝不进仓库（公开仓库等于把 key 挂大街上）
 # 本地保留这个文件用于构建；GitHub Actions 从 Secrets 生成
 ClassManager.App/Assets/ai/credentials.json
+
+# filter-branch 临时目录
+.git-rewrite/
