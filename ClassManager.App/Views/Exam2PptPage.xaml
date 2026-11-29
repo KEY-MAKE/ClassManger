@@ -120,11 +120,19 @@
                         <TextBlock Text="课件风格" Style="{StaticResource CaptionTextStyle}"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
 
-                        <!-- 同上：两个 RadioButton 双向绑同一个 bool 会无限递归，改用 CheckBox -->
-                        <CheckBox Content="使用理科模板（数学 / 物理 / 化学 · 深蓝）"
-                                  Margin="0,0,0,4"
-                                  IsChecked="{Binding IsScienceStyle}"
-                                  ToolTip="不勾选 = 文科模板（语文 / 英语 · 深红），和以前一样" />
+                        <!-- 两个 RadioButton 双向绑同一个 bool 会无限递归（会卡死布局线程），
+                             单个 CheckBox 又表达不了「二选一」。用 ComboBox：
+                             单控件、单项选中，不存在互相回写的循环。 -->
+                        <ComboBox SelectedIndex="{Binding StyleIndex}"
+                                  Margin="0,0,0,4">
+                            <ComboBoxItem Content="文科模板（语文 / 英语 · 深红）" />
+                            <ComboBoxItem Content="理科模板（数学 / 物理 / 化学 · 深蓝）" />
+                        </ComboBox>
+
+                        <TextBlock Text="文科深红、理科深蓝，只在标题栏与强调色上有区别，正文排版一致。"
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                   TextWrapping="Wrap" />
 
                         <CheckBox Content="生成前用 AI 按规范整理试卷（推荐）"
                                   IsChecked="{Binding UseAiNormalize}"

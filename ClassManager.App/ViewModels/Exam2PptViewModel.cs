@@ -213,6 +213,30 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     [ObservableProperty]
     private bool _isScienceStyle;
 
+    /// <summary>
+    /// 模板选择（0 = 文科，1 = 理科）。给 ComboBox 用。
+    /// <para>
+    /// 不用 bool 直接绑：这里是「两种模板二选一」，索引更直白；
+    /// 而且两个 RadioButton 双向绑同一个 bool 会互相回写形成无限递归，
+    /// 会把布局线程卡死（实测 Loaded 永不触发）。
+    /// </para>
+    /// </summary>
+    public int StyleIndex
+    {
+        get => IsScienceStyle ? 1 : 0;
+        set
+        {
+            var science = value == 1;
+
+            if (IsScienceStyle != science)
+            {
+                IsScienceStyle = science;
+            }
+        }
+    }
+
+    partial void OnIsScienceStyleChanged(bool value) => OnPropertyChanged(nameof(StyleIndex));
+
     /// <summary>打开背景设置窗口（预览 + 选择图片 / 使用默认背景）。</summary>
     [RelayCommand]
     private async Task ConfigureBackgroundAsync()

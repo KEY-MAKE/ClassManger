@@ -6,16 +6,21 @@
 <title>ClassManager AI 凭据控制台</title>
 <style>
   :root {
-    --bg: #14161a;
-    --panel: #1c1f24;
-    --panel-2: #23272e;
-    --line: #313640;
-    --text: #e6e8ec;
-    --muted: #99a1ad;
-    --accent: #4c8dff;
-    --ok: #3ecf8e;
-    --warn: #f2b53c;
-    --err: #f0616d;
+    /* 米色纸张 + 马鞍棕，走老账本/打字机的复古调子 */
+    --bg: #F2EADA;
+    --panel: #FBF6EA;
+    --panel-2: #F6EEE0;
+    --line: #D6C9B2;
+    --line-strong: #BFAE93;
+    --text: #3A3226;
+    --muted: #8A7E6B;
+    --accent: #8B4513;
+    --accent-soft: #A9772F;
+    --ok: #5A7D4F;
+    --warn: #B8860B;
+    --err: #A63A2E;
+    --serif: Georgia, "Songti SC", "SimSun", "Times New Roman", serif;
+    --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
   }
 
   * { box-sizing: border-box; }
@@ -23,18 +28,37 @@
   body {
     margin: 0;
     padding: 32px 20px 64px;
-    background: var(--bg);
     color: var(--text);
-    font: 14px/1.6 "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font: 14px/1.7 var(--serif);
+    background-color: var(--bg);
+    /* 细横纹，像旧纸/账本纸，不刺眼 */
+    background-image: repeating-linear-gradient(
+      0deg,
+      rgba(139, 69, 19, 0.028) 0px,
+      rgba(139, 69, 19, 0.028) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  }
+
+  h1, h2, label, button {
+    font-family: var(--serif);
+  }
+
+  input[type="password"], input[type="text"], textarea {
+    font-family: var(--mono) !important;
+    font-size: 13px !important;
+    letter-spacing: .2px;
   }
 
   main { max-width: 760px; margin: 0 auto; }
 
   h1 {
     margin: 0 0 6px;
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: .5px;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--accent);
   }
 
   .lead { margin: 0 0 24px; color: var(--muted); font-size: 13px; }
