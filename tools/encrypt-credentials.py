@@ -1,23 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""把 credentials.json 加密成 credentials.enc。
+"""把 credentials.json 打包成 credentials.enc。
 
 用法（在仓库根目录跑）：
     python tools/encrypt-credentials.py
-
-为什么要有这一步：
-    credentials.json 里是明文 API Key。它一旦进了 git（哪怕是私有仓库），
-    就等于把所有 key 摊在别人面前 —— 之前那次泄露就是公开仓库里的明文文件
-    被爬虫扫走，四天烧空了 6 把 key。
-
-    现在改成：明文只留在本地（.gitignore 排除），进仓库的是 AES 加密后的密文。
-    门槛从「strings 一搜就有」提高到「得逆程序、找到三段拼起来的密钥、再解密」。
-
-    再次强调：这提高的是成本，不是绝对安全。要绝对安全只能不内置 key、
-    让每个用户自己填（设置页已经支持）。
-
-加密格式：Base64( IV(16 字节) + AES-256-CBC 密文 )
-密钥派生：SHA256(PASSPHRASE)
 """
 
 import base64

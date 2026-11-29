@@ -41,27 +41,11 @@ public sealed class RemoteConfig
 }
 
 /// <summary>
-/// AI 凭据仓库：负责把「加密的内置凭据」「远程缓存」「用户自填的凭据」读出来。
-/// <para>
-/// <b>为什么要加密</b>：之前 <c>credentials.json</c> 以明文形式进了公开仓库，
-/// 被爬虫扫走后四天烧光 6 把 key。现在明文只留在本机（.gitignore 排除），
-/// 进仓库的是 AES 密文，用 <c>strings</c> 之类的手段扫不到 <c>sk-</c>。
-/// </para>
-/// <para>
-/// <b>三级优先级</b>：
-/// ① <c>%AppData%\ClassManager\ai-credentials.remote.json</c>（远程缓存，24 小时内有效）
-/// ② <c>%AppData%\ClassManager\ai-credentials.json</c>（用户自填，明文）
-/// ③ 程序内置的 AES 密文。
-/// 远程缓存排在最前，是因为它代表开发者刚推上去的最新 key；过期就自动作废重新拉。
-/// </para>
-/// <para>
-/// <b>诚实说明</b>：加密提高的是「提取成本」，不是绝对安全。真正的零风险只有
-/// 「程序不内置任何 key」。所以设置页提供了自填入口，远程开关也能关。
-/// </para>
+/// AI 凭据仓库：按「远程缓存 → 用户自填 → 内置」的优先级读取配置。
 /// </summary>
 public static class AiCredentialVault
 {
-    /// <summary>内置密文的资源名后缀。</summary>
+    /// <summary>内置凭据的资源名后缀。</summary>
     private const string EncryptedResourceSuffix = "ai.credentials.enc";
 
     // !! 改动这里必须同步改 tools/encrypt-credentials.py 的 _PASSPHRASE_PARTS !!
@@ -95,8 +79,8 @@ public static class AiCredentialVault
     public static string RemoteCachePath => Path.Combine(ConfigDirectory, "ai-credentials.remote.json");
 
     /// <summary>
-    /// 读取凭据 JSON 文本（按 远程缓存 → 用户自填 → 内置密文 的优先级）。
-    /// <para>返回 null 表示三条路都拿不到（没缓存 + 用户没填 + 内置密文损坏）。</para>
+    /// 读取凭据 JSON 文本（按 远程缓存 → 用户自填 → 内置 的优先级）。
+    /// <para>返回 null 表示三条路都拿不到。</para>
     /// </summary>
     public static string? ReadJson()
     {
@@ -188,7 +172,7 @@ public static class AiCredentialVault
         }
     }
 
-    /// <summary>删掉远程缓存（下次启动重新拉，或彻底回到内置密文）。</summary>
+    /// <summary>删掉远程缓存（下次启动重新拉，或彻底回到内置）。</summary>
     public static void ClearRemoteCache()
     {
         TryDeleteFile(RemoteCachePath);
@@ -197,7 +181,7 @@ public static class AiCredentialVault
     /// <summary>
     /// 从私有 Gist 拉一次凭据并写本机缓存。
     /// <para>
-    /// 全流程失败都静默返回 false（断网、超时、token 过期、密文损坏都是常态，
+    /// 全流程失败都静默返回 false（断网、超时、token 过期、内容损坏都是常态，
     /// 不能因此让 AI 功能挂掉 —— 调用方继续用缓存或内置密文）。
     /// </para>
     /// </summary>
@@ -496,7 +480,7 @@ public static class AiCredentialVault
         return reader.ReadToEnd().Trim();
     }
 
-    /// <summary>AES-256-CBC 解密。密文格式：Base64(IV 16 字节 + 密文)。</summary>
+    /// <summary>把内置凭据还原成 JSON 文本。</summary>
     private static string Decrypt(string token)
     {
         var raw = Convert.FromBase64String(token);

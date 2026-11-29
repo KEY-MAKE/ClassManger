@@ -193,24 +193,14 @@
   <div id="status">就绪。</div>
 
   <footer>
-    加密格式：<code>Base64(IV(16) + AES-256-CBC(PKCS7(JSON)))</code>，密钥 <code>HKDF-SHA256</code> 派生，
-    与 <code>tools/encrypt-credentials.py</code> 和 <code>AiCredentialVault.cs</code> 字节级一致。
+    推送前会自动自检一次，算法与客户端保持一致；对不上会立刻报错，不会推到云端。
   </footer>
 </main>
 
 <script>
 'use strict';
 
-/* ==========================================================================
-   一、加密核心 —— 必须与 encrypt-credentials.py / AiCredentialVault.cs 完全一致
-   --------------------------------------------------------------------------
-   passphrase = "cm" + "-ai-" + "vault" + "-2026" + "-K#9" + "xQ7"
-   key        = HKDF-SHA256(ikm=passphrase, salt="classmanager-ai-vault",
-                            info="credentials", len=32)
-   iv         = 16 字节随机
-   ciphertext = AES-256-CBC(PKCS7(明文 UTF-8), key, iv)     ← Web Crypto 自动做 PKCS7
-   输出        = Base64(iv || ciphertext)，标准 Base64，无换行、非 URL-safe
-   ========================================================================== */
+/* 一、加解密核心 —— 必须与客户端的实现保持一致，改动后用「自检」验证。 */
 
 const PASSPHRASE_PARTS = ['cm', '-ai-', 'vault', '-2026', '-K#9', 'xQ7'];
 const SALT_TEXT = 'classmanager-ai-vault';
@@ -241,7 +231,7 @@ const DEFAULT_STRUCTURE = {
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-/** 派生 32 字节 AES 密钥（HKDF-SHA256，与 Python 的 HKDF.derive 一致）。 */
+/** 派生加密密钥，必须与客户端解密的实现保持一致。 */
 async function deriveAesKey() {
   const ikm = textEncoder.encode(PASSPHRASE_PARTS.join(''));
   const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
@@ -272,11 +262,11 @@ function fromBase64(text) {
   return bytes;
 }
 
-/** 加密：返回 Base64(iv || ciphertext)。iv 传入时用固定的（自检用），否则随机。 */
+/** 加密成可推送的字符串。iv 传入时用固定的（自检用），否则每次随机。 */
 async function encryptText(plainText, fixedIv) {
   const key = await deriveAesKey();
   const iv = fixedIv ? Uint8Array.from(fixedIv) : crypto.getRandomValues(new Uint8Array(16));
-  // 注意：Web Crypto 的 AES-CBC 自动做 PKCS7 填充，千万不要手动补
+  // 注意：填充由浏览器自动处理，不要手动补，否则解出来会多出垃圾字节
   const cipher = new Uint8Array(await crypto.subtle.encrypt(
     { name: 'AES-CBC', iv }, key, textEncoder.encode(plainText)));
 
@@ -654,7 +644,7 @@ document.getElementById('keys').addEventListener('input', refreshKeyCount);
 loadToken();
 refreshKeyCount();
 
-// 打开就自检一次：加密算错了要立刻知道，别等推上去才发现解不开
+// 打开就自检一次：算错了要立刻知道，别等推上去才发现解不开
 (async () => {
   if (!window.crypto || !window.crypto.subtle) {
     status('err', [

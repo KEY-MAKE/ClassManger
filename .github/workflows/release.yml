@@ -28,7 +28,7 @@ jobs:
       # 凭据不再从 Secrets 注入。
       # 现在仓库里提交的是 AES 加密后的 config：ClassManager.App/Assets/ai/credentials.enc
       # （明文 credentials.json 只留在本机，.gitignore 已排除）。
-      # 好处：不再依赖 Secret，任何人 clone 都能构建；坏处：密钥在源码里，属于提高门槛而非绝对安全。
+      # 好处：不再依赖 Secret，任何人 clone 都能构建。
 
       - name: 构建单文件 exe
         run: |
