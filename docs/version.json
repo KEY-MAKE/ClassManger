@@ -1,14 +1,14 @@
 {
-  "version": "0.44",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.44/ClassManager.App.exe",
-  "size": 82824277,
-  "sha256": "4c384ff62096e3188d94116b488999cdc81f9e1d7e388345a4c6fcf686aa6f6e",
-  "notes": "feat(更新): 更新源内置且不可更改；清单改为镜像优先（省掉每次白等连接超时）",
-  "publishedAt": "2026-11-13",
+  "version": "0.60",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
+  "size": 83152831,
+  "sha256": "e9e1e9960d09e6baec536d3c551f271375545a8e81753e24dccf089b25e427e2",
+  "notes": "chore: 更新 AI 凭据为最新的 7 把 key（AES 加密嵌入）",
+  "publishedAt": "2026-11-29",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.44/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.44/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.44/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.60/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
