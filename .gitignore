@@ -25,8 +25,6 @@ docs/*.exe
 *.zip
 *.7z
 !ClassManager.App/Assets/engine/*.zip
-# 内置 Python 运行时（embeddable + pip）的压缩副本也是必需资源，必须入库
-!ClassManager.App/Assets/python/runtime.zip
 
 # WPF 编译期临时工程文件（不该进仓库）
 *_wpftmp.csproj

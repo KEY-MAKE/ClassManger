@@ -44,26 +44,6 @@
 
     <!-- 试卷格式规范：内置一份，AI 办公时释放到工作区供 read_file 读取 -->
     <EmbeddedResource Include="Assets\ai\exam-spec.md" />
-
-    <!-- 内置 Python 运行时的压缩副本：单文件发布只上传 exe（更新清单里只有一个文件），
-         散落在 exe 同级的 python\ 目录会丢；所以额外内嵌一份，运行期发现同级目录缺失时
-         解压到 exe 同级（不可写则退到 %LOCALAPPDATA%\ClassManager\python）。 -->
-    <EmbeddedResource Include="Assets\python\runtime.zip" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- 内置的完整 Python 运行时（embeddable + pip），放到 exe 同级的 python\runtime 下：
-         老师电脑不需要装 Python，也不会被"清 C 盘"工具删掉（在安装目录里）。
-         单文件发布时 Content 不会被塞进 exe，而是散在同级目录 —— 这正是我们要的。 -->
-    <Content Include="Assets\python\runtime\**\*">
-      <Link>python\runtime\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-      <!-- 必须留在 exe 旁边：python.exe / *.pyd 会被单文件打包器当成"原生库"塞进 exe，
-           那样 FindPython 就找不到它了（python.exe 必须是个真实文件）。 -->
-      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-      <Visible>false</Visible>
-    </Content>
   </ItemGroup>
 
   <ItemGroup>

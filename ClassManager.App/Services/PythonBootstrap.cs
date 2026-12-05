@@ -1,17 +1,16 @@
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Net.Http;
-using System.Reflection;
 
 namespace ClassManager.App.Services;
 
 /// <summary>
-/// 按需准备 Python 运行时。
+/// 按需安装 Python 运行时。
 /// <para>
-/// 背景：程序本身**自带一份完整 Python**（exe 同级的 <c>python\runtime</c>，
-/// embeddable 包 + pip），老师电脑什么都不用装。
-/// 只有用户手动把那份删了（或升级时丢了），这里才联网装一份完整版兜底。
+/// 背景：程序自带一份嵌入式 Python（课件引擎里那份），但它是裁剪版 ——
+/// 没有 pip，装不了 <c>pdf2docx</c> 这类第三方库。而老师们的电脑通常也没装 Python。
+/// 所以「AI 要跑需要第三方库的脚本」时，这里负责把完整 Python 装上
+/// （程序**不内置**完整运行时，装不上就一直重试下载）。
 /// </para>
 /// <para>
 /// 走用户级安装（<c>InstallAllUsers=0</c>），不需要管理员权限，
@@ -55,52 +54,35 @@ public static class PythonBootstrap
     /// <summary><see cref="DownloadInstallerAsync"/> 保留的失败明细条数上限（跑几天也不会把内存撑爆）。</summary>
     private const int MaxAttemptRecords = 50;
 
-    /// <summary>内置运行时压缩副本的资源名后缀（真实名带 RootNamespace 前缀，用后缀匹配更稳）。</summary>
-    private const string BundledResourceSuffix = "python.runtime.zip";
-
     /// <summary>安装结果。</summary>
     public sealed record InstallResult(bool Ok, string Message, string? PythonPath, bool InstalledNow);
 
     /// <summary>
     /// 确保有一个**带 pip** 的 Python 可用。
-    /// <para>
-    /// 1) 先用程序自带的（离线，不下载）；2) 再用系统已有的；3) 都没有才联网装。
-    /// </para>
+    /// <para>已经有就立刻返回；没有才下载安装（约 25MB，几分钟；失败会一直重试，只有取消才停）。</para>
     /// </summary>
     public static async Task<InstallResult> EnsureAsync(
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        // 1) 内置运行时：exe 同级 python\runtime；不在就尝试从内嵌副本解压出来
-        var bundled = EnsureBundledRuntime(progress);
-
-        if (bundled is not null
-            && await HasPipAsync(bundled, ct).ConfigureAwait(false)
-            && CanInstallInto(bundled))
-        {
-            return new InstallResult(true, "已使用内置 Python 运行时。", bundled, false);
-        }
-
-        if (bundled is not null && !CanInstallInto(bundled))
-        {
-            // 装到了 Program Files 这类只读目录：能跑标准库脚本，但 pip 装不进它的
-            // site-packages。这类调用方要的是"能装包"，那就另外装一份到用户目录。
-            progress?.Report("内置 Python 所在目录不可写，改用用户目录的 Python…");
-        }
-
-        // 2) 系统里已经有的（含内置但 pip 坏了以外的情况）
+        // 1) 已经有可用的（系统装的 / 之前装过的）→ 直接用
         var existing = ToolInstaller.FindPython();
 
-        if (existing is not null
-            && !string.Equals(existing, bundled, StringComparison.OrdinalIgnoreCase)
-            && await HasPipAsync(existing, ct).ConfigureAwait(false))
+        if (existing is not null && await HasPipAsync(existing, ct).ConfigureAwait(false))
         {
-            return new InstallResult(true, "已找到可用的 Python。", existing, false);
+            if (CanInstallInto(existing))
+            {
+                return new InstallResult(true, "已找到可用的 Python。", existing, false);
+            }
+
+            // 装在 Program Files 这类只读目录：能跑标准库脚本，但 pip 装不进它的
+            // site-packages。这类调用方要的是"能装包"，那就另外装一份到用户目录。
+            progress?.Report("现有 Python 所在目录不可写，改用用户目录的 Python…");
         }
 
         progress?.Report($"正在下载 Python {Version}（约 25MB，仅首次需要）…");
 
-        // 3) 下载安装包（逐个镜像试，失败明细全程记录）
+        // 2) 下载安装包（逐个镜像试，失败明细全程记录）
         string installer;
         List<string> downloadAttempts;
 
@@ -114,16 +96,12 @@ public static class PythonBootstrap
         }
         catch (Exception ex)
         {
-            return new InstallResult(
-                false,
-                "内置 Python 运行时缺失，联网下载安装包也失败：\n" + ex.Message,
-                null,
-                false);
+            return new InstallResult(false, $"下载安装包失败：{ex.Message}", null, false);
         }
 
         try
         {
-            // 4) 静默安装（用户级，不需要管理员）
+            // 3) 静默安装（用户级，不需要管理员）
             progress?.Report("正在安装 Python（约 1–2 分钟，请勿关闭程序）…");
 
             var (code, log) = await RunInstallerAsync(installer, ct).ConfigureAwait(false);
@@ -138,7 +116,7 @@ public static class PythonBootstrap
                     false);
             }
 
-            // 5) 重新找一遍并确认 pip 可用
+            // 4) 重新找一遍并确认 pip 可用
             var installed = ToolInstaller.FindPython();
 
             if (installed is null)
@@ -172,94 +150,6 @@ public static class PythonBootstrap
         finally
         {
             TryDelete(installer);
-        }
-    }
-
-    /// <summary>
-    /// 确保内置运行时已解压可用，返回 <c>python.exe</c> 的路径（失败返回 null）。
-    /// <para>
-    /// 正常情况下 publish 出来的 <c>python\runtime</c> 就在 exe 旁边，直接返回；
-    /// 单文件 exe 被单独拷走（更新只发 exe）时会缺这个目录，这时从内嵌的
-    /// <c>python.runtime.zip</c> 解压 —— 先试 exe 同级，不可写就退到 LocalAppData。
-    /// </para>
-    /// </summary>
-    public static string? EnsureBundledRuntime(IProgress<string>? progress = null)
-    {
-        var found = ToolInstaller.FindBundledFullPython();
-
-        if (found is not null)
-        {
-            return found;
-        }
-
-        try
-        {
-            var zip = OpenBundledResource();
-
-            if (zip is null)
-            {
-                return null;
-            }
-
-            using (zip)
-            {
-                foreach (var root in ToolInstaller.BundledRuntimeRoots())
-                {
-                    var target = Path.Combine(root, "runtime");
-
-                    if (TryExtract(zip, target, progress))
-                    {
-                        var exe = Path.Combine(target, "python.exe");
-
-                        if (File.Exists(exe))
-                        {
-                            return exe;
-                        }
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // 解压失败就交给后面的联网安装兜底
-        }
-
-        return null;
-    }
-
-    /// <summary>打开内嵌的运行时压缩包（没有就返回 null）。</summary>
-    private static Stream? OpenBundledResource()
-    {
-        var assembly = Assembly.GetExecutingAssembly();
-
-        var name = assembly
-            .GetManifestResourceNames()
-            .FirstOrDefault(n => n.EndsWith(BundledResourceSuffix, StringComparison.OrdinalIgnoreCase));
-
-        return name is null ? null : assembly.GetManifestResourceStream(name);
-    }
-
-    /// <summary>
-    /// 把运行时解压到指定目录。目录不可写（比如装在 Program Files）时返回 false，
-    /// 让调用方换下一个候选目录 —— 绝不抛异常打断启动。
-    /// </summary>
-    private static bool TryExtract(Stream zip, string target, IProgress<string>? progress)
-    {
-        try
-        {
-            progress?.Report("首次运行：正在解压内置 Python 运行时（约 30MB，只需一次）…");
-
-            Directory.CreateDirectory(target);
-
-            using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
-
-            archive.ExtractToDirectory(target, overwriteFiles: true);
-
-            return true;
-        }
-        catch
-        {
-            return false;
         }
     }
 
