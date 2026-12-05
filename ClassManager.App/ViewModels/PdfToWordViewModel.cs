@@ -293,6 +293,45 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 return;
             }
 
+            // 只有图像、没有文字层的 PDF，pdf2docx 只能转出一堆图片 —— 这时改用 OCR。
+            // 有文字层的 PDF 检测完直接走老流程，行为不变。
+            var scan = await TryDetectScannedAsync(progress).ConfigureAwait(true);
+
+            if (scan is not null && scan.Value.Info.IsScanned)
+            {
+                var info = scan.Value.Info;
+
+                AppendLog($"检测到扫描件（{info.Pages} 页里有 {info.EmptyPages} 页没有文字层），"
+                          + "将使用 OCR 识别文字（每页约 2~5 秒）…");
+                StatusText = "检测到扫描件，正在 OCR 识别文字…";
+
+                var ocr = await _service
+                    .ConvertScannedAsync(PdfPath, target, scan.Value.Python, progress)
+                    .ConfigureAwait(true);
+
+                if (!ocr.Ok)
+                {
+                    StatusText = "OCR 转换失败";
+                    AppendLog("✗ " + ocr.Message);
+                    AppendLog("（原件没有文字层，普通转换只会得到图片，所以没有退回去；可以稍后重试）");
+                    return;
+                }
+
+                OutputFileText = ocr.OutputPath ?? target;
+                StatusText = "转换完成（OCR 识别）";
+                AppendLog("✓ " + ocr.Message);
+
+                // 扫描件原本没有文字给 AI 当基准，这里拿 OCR 出来的正文顶上
+                if (UseAiCleanup)
+                {
+                    var baseline = AiDocumentReader.Read(OutputFileText).Text;
+                    await CleanupWithAiAsync(PdfPath, OutputFileText, baseline).ConfigureAwait(true);
+                }
+
+                SaveLastExportDirectory();
+                return;
+            }
+
             var result = await _service.ConvertAsync(PdfPath, target, progress).ConfigureAwait(true);
 
             if (!result.Ok)
@@ -318,15 +357,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 await CleanupWithAiAsync(PdfPath, produced).ConfigureAwait(true);
             }
 
-            try
-            {
-                AppServices.Settings.Current.LastExportDirectory = OutputDirectory;
-                AppServices.Settings.Save();
-            }
-            catch
-            {
-                // 忽略
-            }
+            SaveLastExportDirectory();
         }
         catch (Exception ex)
         {
@@ -446,47 +477,120 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     }
 
     /// <summary>
+    /// 检测这份 PDF 是不是扫描件（没有文字层）。
+    /// <para>
+    /// 拿不到 Python、或者检测本身失败时返回 null —— 调用方按原来的 pdf2docx 流程继续，
+    /// 保证老路径的行为一点不变。
+    /// </para>
+    /// </summary>
+    private async Task<(PdfToWordService.TextLayerInfo Info, string Python)?> TryDetectScannedAsync(
+        IProgress<string> progress)
+    {
+        try
+        {
+            var python = await PythonBootstrap
+                .EnsureAsync(new Progress<string>(s => progress.Report(s)), CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!python.Ok || python.PythonPath is null)
+            {
+                AppendLog("（检测文字层需要 Python，没准备好：" + python.Message + "；按原方式转换）");
+                return null;
+            }
+
+            var info = await _service
+                .DetectTextLayerAsync(PdfPath, python.PythonPath, progress, CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!info.Ok || info.Pages == 0)
+            {
+                AppendLog("（没判断出有没有文字层：" + info.Message + "；按原方式转换）");
+                return null;
+            }
+
+            if (!info.IsScanned)
+            {
+                AppendLog($"检测到文字层（{info.Pages} 页 · {info.TextChars} 字），按原方式转换");
+            }
+
+            return (info, python.PythonPath);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("（文字层检测出错：" + ex.Message + "；按原方式转换）");
+            return null;
+        }
+    }
+
+    /// <summary>记住上次的输出目录。</summary>
+    private void SaveLastExportDirectory()
+    {
+        try
+        {
+            AppServices.Settings.Current.LastExportDirectory = OutputDirectory;
+            AppServices.Settings.Save();
+        }
+        catch
+        {
+            // 忽略
+        }
+    }
+
+    /// <summary>
     /// 用 AI 校对转换结果。
     /// <para>
     /// <b>不再套用《试卷格式规范》</b> —— PDF 转 Word 不一定是为了做课件，
     /// 也不一定转的是试卷。规范只管评讲课件那条线。
     /// </para>
     /// <para>
-    /// 这里做的事：拿 PDF 原本的文本当基准，和 pdf2docx 的输出逐段对比，
+    /// 这里做的事：拿原文当基准，和转换出来的正文逐段对比，
     /// 修掉乱码、合并过头/拆断的段落、丢失的字，另存为「原名_AI校对.docx」。
     /// </para>
     /// </summary>
-    private async Task CleanupWithAiAsync(string pdfPath, string docxPath)
+    /// <param name="baseline">
+    /// 校对基准原文。扫描件没有文字层，传 OCR 识别出的正文；传 null 则从 PDF 文字层提取。
+    /// </param>
+    private async Task CleanupWithAiAsync(string pdfPath, string docxPath, string? baseline = null)
     {
         try
         {
             StatusText = "正在用 AI 校对排版…";
-            AppendLog("开始 AI 校对（拿原 PDF 文本做基准，修排版和乱码）…");
+            AppendLog("开始 AI 校对（拿原文做基准，修排版和乱码）…");
 
-            // 1) 需要能跑 PyMuPDF 的 Python
-            var python = await PythonBootstrap.EnsureAsync(null, CancellationToken.None)
-                .ConfigureAwait(true);
+            var fromOcr = !string.IsNullOrWhiteSpace(baseline);
+            string? original = baseline;
 
-            if (!python.Ok || python.PythonPath is null)
+            if (fromOcr)
             {
-                AppendLog("✗ 没有可用的 Python，跳过 AI 校对：" + python.Message);
-                return;
+                AppendLog($"用 OCR 识别出的 {original!.Length} 字做基准（原件没有文字层）");
             }
-
-            // 2) 提取原 PDF 的纯文本
-            AppendLog("正在提取原 PDF 文本…");
-            var original = await _service
-                .ExtractPdfTextAsync(pdfPath, python.PythonPath, CancellationToken.None)
-                .ConfigureAwait(true);
-
-            if (string.IsNullOrWhiteSpace(original))
+            else
             {
-                AppendLog("✗ 提取不到 PDF 文本（可能是扫描件，没有文本层），跳过 AI 校对");
-                StatusText = "扫描件无法校对（没有文本层）";
-                return;
-            }
+                // 1) 需要能跑 PyMuPDF 的 Python
+                var python = await PythonBootstrap.EnsureAsync(null, CancellationToken.None)
+                    .ConfigureAwait(true);
 
-            AppendLog($"原 PDF 提取到 {original.Length} 字");
+                if (!python.Ok || python.PythonPath is null)
+                {
+                    AppendLog("✗ 没有可用的 Python，跳过 AI 校对：" + python.Message);
+                    return;
+                }
+
+                // 2) 提取原 PDF 的纯文本
+                AppendLog("正在提取原 PDF 文本…");
+                original = await _service
+                    .ExtractPdfTextAsync(pdfPath, python.PythonPath, CancellationToken.None)
+                    .ConfigureAwait(true);
+
+                if (string.IsNullOrWhiteSpace(original))
+                {
+                    AppendLog("✗ 提取不到 PDF 文本（可能是扫描件，没有文本层），跳过 AI 校对");
+                    StatusText = "扫描件无法校对（没有文本层）";
+                    return;
+                }
+
+                AppendLog($"原 PDF 提取到 {original.Length} 字");
+            }
 
             // 3) 读转换后的 docx 正文
             var read = AiDocumentReader.Read(docxPath);
@@ -502,7 +606,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             // 4) 让模型对比修正
             var history = new List<AiMessage>
             {
-                new() { Role = "user", Content = BuildComparePrompt(original, read.Text) },
+                new() { Role = "user", Content = BuildComparePrompt(original, read.Text, fromOcr) },
             };
 
             var reply = await AppServices.Ai
@@ -559,21 +663,33 @@ public sealed partial class PdfToWordViewModel : ObservableObject
         }
     }
 
-    /// <summary>校对提示词：以原 PDF 文本为基准，修转换稿的排版和乱码。</summary>
-    private static string BuildComparePrompt(string original, string converted)
+    /// <summary>校对提示词：以原文为基准，修转换稿的排版和乱码。</summary>
+    /// <param name="fromOcr">基准是不是 OCR 出来的（扫描件没有文字层，错字会多一些）。</param>
+    private static string BuildComparePrompt(string original, string converted, bool fromOcr)
     {
         var sb = new System.Text.StringBuilder();
 
         sb.AppendLine("你是文档校对助手。下面两份内容来自同一个 PDF：");
         sb.AppendLine();
-        sb.AppendLine("【原件】用 PDF 阅读器直接提取的纯文本（按页，保留原始换行，可能有页眉页脚）");
-        sb.AppendLine("【转换稿】pdf2docx 转成 Word 后的正文（常见问题：段落合并过头、拆断、乱码、丢字）");
+        sb.AppendLine(fromOcr
+            ? "【原件】扫描件 OCR 识别出的文字（按阅读顺序，可能有错字、漏字、全角半角混用）"
+            : "【原件】用 PDF 阅读器直接提取的纯文本（按页，保留原始换行，可能有页眉页脚）");
+        sb.AppendLine(fromOcr
+            ? "【转换稿】OCR 后重排生成的 Word 正文（常见问题：段落合并过头、拆断、错字）"
+            : "【转换稿】pdf2docx 转成 Word 后的正文（常见问题：段落合并过头、拆断、乱码、丢字）");
         sb.AppendLine();
         sb.AppendLine("任务：**以【原件】为准**，修正【转换稿】，输出一份干净、可直接编辑的正文。");
         sb.AppendLine();
         sb.AppendLine("规则：");
         sb.AppendLine("1. **内容必须与原件一致** —— 不能增、不能删、不能改写题目和数字；");
         sb.AppendLine("2. **修乱码**：Ã、ï¿½、□、★、重复字符、明显不该出现的符号；");
+
+        if (fromOcr)
+        {
+            sb.AppendLine("   原件是 OCR 结果，明显认错的字可以按上下文改回来（例如字母 x 被识别成乘号 ×、");
+            sb.AppendLine("   全角括号（ ）和半角括号 ( ) 混用、多余的问号）；拿不准的保持原样，不要猜内容；");
+        }
+
         sb.AppendLine("3. **还原段落**：原件里一行一行的短行，合并成语义完整的段落；");
         sb.AppendLine("   原文有明显编号（一、二、1. 2.）、缩进或空行的，按它原本的层级分段；");
         sb.AppendLine("4. **不要套用任何「试卷格式规范」** —— 这份文档可能不是试卷，");
