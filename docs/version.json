@@ -3,7 +3,7 @@
   "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.64/ClassManager.App.exe",
   "size": 83210687,
   "sha256": "e563fcfa06c4d4b779a351ad55aa909551de3a5f1dd982ccacbaab78e1ccd30a",
-  "notes": "release: 0.64 — PDF 全链路修复（GBK 编码/fitz 兼容/不吞错误/强制 OCR/混合型提示）",
+  "notes": "0.64：修复 PDF 文本提取在中文 Windows 上因 GBK 编码崩溃（数学符号∁等）；强制 OCR 开关；混合型 PDF 明确提示哪几页会是图片",
   "publishedAt": "2026-12-05",
   "mirrors": [
     "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.64/ClassManager.App.exe",
