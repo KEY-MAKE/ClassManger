@@ -3,7 +3,7 @@
   "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe",
   "size": 83238335,
   "sha256": "c001fdfd063e348c56439fdb68f4fc80348029651c5e6f78dc3ac16b7709cd11",
-  "notes": "release: 0.65 — 撤回内置 Python 运行时（exe 回 83MB）；改为无限重试自动下载；PDF 转换加取消能力",
+  "notes": "0.65：Python 改为自动下载（失败无限重试，不再内置以免体积翻倍）；去掉 AI 任务 6 分钟上限；PDF 转 Word 可中途停止；模型请求超时放宽到 60 分钟",
   "publishedAt": "2026-12-05",
   "mirrors": [
     "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe",
