@@ -156,6 +156,95 @@
 
   #selfTest { display: none; }
 
+  /* —— ④ 当前 Gist 中的 Key：账本式的行列表 —— */
+  #vaultBox { margin-top: 18px; }
+
+  .vault-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 4px;
+    flex-wrap: wrap;
+  }
+
+  .vault-head button { padding: 7px 18px; font-size: 13px; }
+
+  .vault-note { color: var(--muted); font-size: 12px; }
+
+  .keylist { margin-top: 10px; }
+
+  .keyrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 2px;
+    border-bottom: 1px dashed var(--line);
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+
+  .keyrow:last-child { border-bottom: none; }
+
+  .keyrow .idx {
+    min-width: 26px;
+    color: var(--muted);
+    font-family: var(--serif);
+    font-size: 12px;
+  }
+
+  .keyrow .keytext {
+    flex: 1;
+    word-break: break-all;
+    color: var(--text);
+  }
+
+  .keyrow.revealed .keytext { color: var(--accent); font-weight: 600; }
+
+  button.mini {
+    padding: 3px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 6px;
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--accent);
+  }
+
+  button.mini.danger { color: var(--err); border-color: #D8B4A8; }
+
+  button.mini:hover:not(:disabled) { background: var(--panel-2); filter: none; }
+
+  .vault-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+
+  .vault-foot .total { color: var(--muted); font-size: 12.5px; }
+
+  button.danger {
+    background: var(--err);
+    border-color: var(--err);
+    color: #fff;
+    padding: 7px 16px;
+    font-size: 13px;
+  }
+
+  /* 行内「删除」走描边样式：比实心红更克制，也不会盖住字 */
+  button.mini.danger {
+    background: transparent;
+    border-color: #D8B4A8;
+    color: var(--err);
+    padding: 3px 11px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
   footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
   footer code { color: #b8c0cc; }
 </style>
@@ -189,6 +278,22 @@
     <button id="btnTest" class="secondary">测试解密</button>
     <button id="selfTest" class="secondary">自检</button>
   </div>
+
+  <fieldset id="vaultBox">
+    <legend>④ 当前 Gist 中的 Key</legend>
+    <div class="vault-head">
+      <button id="btnRead" class="secondary" type="button">读取</button>
+      <span id="readState" class="vault-note"></span>
+    </div>
+    <div id="keyList" class="keylist">
+      <p class="tip">点「读取」查看云端现在存着哪些 key（默认脱敏，可单独展开）。</p>
+    </div>
+    <p class="tip stale" id="vaultStale" hidden>输入框改过，下面的列表可能已过期——点「读取」刷新。</p>
+    <div class="vault-foot" id="vaultFoot" hidden>
+      <span class="total" id="keyTotal"></span>
+      <button id="btnClearAll" class="danger" type="button">清空全部</button>
+    </div>
+  </fieldset>
 
   <div id="status">就绪。</div>
 
@@ -587,7 +692,262 @@ window.__selfTest = async function () {
 };
 
 /* ==========================================================================
-   五、初始化：Token 存取 / 计数 / 启动自检
+   五、查看 / 删除 Gist 里已有的 key
+   —— 只换 keys 数组，baseUrl / model / fallbacks / models 原样保留
+   ========================================================================== */
+
+let gistKeys = [];          /* 从 Gist 解出来的 key，界面按这个渲染 */
+let gistMeta = null;        /* 解密后的完整 JSON，删除时以它为底只替换 keys */
+let revealedKeys = new Set(); /* 已展开成明文的行下标 */
+let vaultStale = false;     /* 输入框被改过，列表可能已经不是 Gist 的真实状态 */
+
+/** 脱敏：sk- + 前 6 位 + … + 后 4 位。 */
+function maskKey(value) {
+  const text = String(value || '');
+  if (text.length <= 13) {
+    return text.slice(0, 6) + '…';
+  }
+  return text.slice(0, 9) + '…' + text.slice(-4);
+}
+
+/** 输入框动过就提示「列表可能过期」，避免误读成云端真实状态。 */
+function markVaultStale() {
+  vaultStale = true;
+  const hint = document.getElementById('vaultStale');
+  if (hint) hint.hidden = !gistMeta;
+}
+
+/** 统一处理按钮可用状态 + 读取提示（loading）。 */
+function setVaultBusy(busy, note) {
+  const readBtn = document.getElementById('btnRead');
+  const clearBtn = document.getElementById('btnClearAll');
+  if (readBtn) readBtn.disabled = busy;
+  if (clearBtn) clearBtn.disabled = busy || gistKeys.length === 0;
+  for (const btn of document.querySelectorAll('#keyList button')) {
+    btn.disabled = busy;
+  }
+  const state = document.getElementById('readState');
+  if (state) state.textContent = note || '';
+}
+
+function renderVault() {
+  const list = document.getElementById('keyList');
+  const foot = document.getElementById('vaultFoot');
+  const total = document.getElementById('keyTotal');
+  list.textContent = '';
+
+  if (gistKeys.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'tip';
+    empty.textContent = gistMeta
+      ? '上次读取时 Gist 里没有 key（keys 是空数组），软件会回退到内置凭据。'
+      : '点「读取」查看云端现在存着哪些 key（默认脱敏，可单独展开）。';
+    list.appendChild(empty);
+    foot.hidden = !gistMeta;
+    total.textContent = gistMeta ? '共 0 把' : '';
+    document.getElementById('btnClearAll').disabled = true;
+    return;
+  }
+
+  gistKeys.forEach((key, index) => {
+    const row = document.createElement('div');
+    row.className = 'keyrow';
+
+    const idx = document.createElement('span');
+    idx.className = 'idx';
+    idx.textContent = (index + 1) + '.';
+
+    const shown = revealedKeys.has(index);
+    const text = document.createElement('span');
+    text.className = 'keytext';
+    text.textContent = shown ? key : maskKey(key);
+    if (shown) row.classList.add('revealed');
+
+    const showBtn = document.createElement('button');
+    showBtn.type = 'button';
+    showBtn.className = 'mini';
+    showBtn.dataset.act = 'reveal';
+    showBtn.dataset.index = String(index);
+    showBtn.textContent = shown ? '隐藏' : '显示';
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mini danger';
+    delBtn.dataset.act = 'delete';
+    delBtn.dataset.index = String(index);
+    delBtn.textContent = '删除';
+
+    row.append(idx, text, showBtn, delBtn);
+    list.appendChild(row);
+  });
+
+  foot.hidden = false;
+  total.textContent = '共 ' + gistKeys.length + ' 把';
+  document.getElementById('btnClearAll').disabled = false;
+  const hint = document.getElementById('vaultStale');
+  if (hint) hint.hidden = !vaultStale;
+}
+
+/** 读取 Gist → 解密 → 渲染列表。失败时把原因写进状态框，不静默。 */
+async function readVault() {
+  setVaultBusy(true, '读取中…');
+  status('warn', ['<span class="y">读取 Gist 并解密…</span>']);
+
+  try {
+    const gistId = readGistId();
+    const token = readToken();
+    const got = await githubGet(gistId, token);
+    const file = pickFile(got.json, FILE_NAME);
+
+    if (!file.name) {
+      throw new Error('Gist 里没有 ' + FILE_NAME + '（现有文件：' + (file.names.join('、') || '无') + '）');
+    }
+    if (!file.content.trim()) {
+      throw new Error(file.truncated
+        ? FILE_NAME + ' 太大被 GitHub 截断，拿不到完整密文'
+        : FILE_NAME + ' 是空的');
+    }
+
+    let plain;
+    const rawCipher = file.content.replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(rawCipher)) {
+      throw new Error('Gist 内容不是有效的密文（不是 Base64，可能被手工改过）');
+    }
+    try {
+      plain = await decryptText(file.content);
+    } catch (ex) {
+      throw new Error('Gist 内容不是有效的密文（' + ex.message + '）');
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(plain);
+    } catch (ex) {
+      throw new Error('密文能解开，但内容不是合法 JSON（' + ex.message + '）');
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('解出来的内容不是 JSON 对象');
+    }
+    if (!Array.isArray(parsed.keys)) {
+      throw new Error('解出来的 JSON 里没有 keys 数组');
+    }
+
+    gistMeta = parsed;
+    gistKeys = parsed.keys.slice();
+    revealedKeys = new Set();
+    vaultStale = false;
+    renderVault();
+    setVaultBusy(false, '');
+
+    status('ok', [
+      '<span class="g">读取成功：Gist 里现在有 ' + gistKeys.length + ' 把 key。</span>',
+      '',
+      line('模型', (parsed.model || '（未设置）') + '（目录 ' + (Array.isArray(parsed.models) ? parsed.models.length : 0) + ' 项）'),
+      line('baseUrl', parsed.baseUrl || '（未设置）'),
+      line('密文长度', file.content.trim().length + ' 字符'),
+      '',
+      '<span class="k">默认脱敏；点「显示」看完整 key，点「删除」从 Gist 移除。</span>'
+    ]);
+  } catch (ex) {
+    setVaultBusy(false, '读取失败');
+    status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
+  }
+}
+
+/** 用新的 keys 数组重新加密、自解验证、推送。mode: 'delete' | 'clear' */
+async function persistKeys(nextKeys, mode) {
+  if (!gistMeta) {
+    throw new Error('请先点「读取」拿到当前内容，再执行删除');
+  }
+
+  const gistId = readGistId();
+  const token = readToken();
+
+  setVaultBusy(true, '推送中…');
+  status('warn', ['<span class="y">重新加密并推送…</span>']);
+
+  // 只替换 keys；remote 之类的字段绝不写进 Gist
+  const merged = {
+    baseUrl: gistMeta.baseUrl || DEFAULT_STRUCTURE.baseUrl,
+    model: gistMeta.model || DEFAULT_STRUCTURE.model,
+    fallbacks: (Array.isArray(gistMeta.fallbacks) && gistMeta.fallbacks.length) ? gistMeta.fallbacks : DEFAULT_STRUCTURE.fallbacks,
+    models: (Array.isArray(gistMeta.models) && gistMeta.models.length) ? gistMeta.models : DEFAULT_STRUCTURE.models,
+    keys: nextKeys
+  };
+
+  const plainJson = JSON.stringify(merged);
+  const cipherText = await encryptText(plainJson);
+
+  // 推之前先自解一遍，避免把推不回去的密文送到云端
+  const verify = JSON.parse(await decryptText(cipherText));
+  if (!Array.isArray(verify.keys) || verify.keys.length !== nextKeys.length
+      || nextKeys.some((k, i) => verify.keys[i] !== k)) {
+    throw new Error('自检失败：加密后的内容解不回来（不推送）');
+  }
+
+  await githubPatch(gistId, token, FILE_NAME, cipherText);
+
+  gistMeta = merged;
+  gistKeys = nextKeys.slice();
+  revealedKeys = new Set();
+  vaultStale = false;
+  renderVault();
+  setVaultBusy(false, '');
+
+  const remain = gistKeys.length;
+  const head = mode === 'clear'
+    ? '<span class="y">已清空。老师和你的软件会回退到内置凭据（如果内置有效）。</span>'
+    : '<span class="g">已删除，当前剩 ' + remain + ' 把。</span>';
+
+  status(mode === 'clear' ? 'warn' : 'ok', [
+    head,
+    '',
+    line('key 数量', remain + ' 把'),
+    line('新密文', cipherText.length + ' 字符'),
+    line('模型', merged.model + '（目录 ' + merged.models.length + ' 项，未改动）'),
+    '',
+    '<span class="k">软件侧：下次拉取时生效（本机缓存 24 小时内不重复拉）。</span>'
+  ]);
+}
+
+async function onDeleteKey(index) {
+  const key = gistKeys[index];
+  if (!key) return;
+
+  const ok = confirm(
+    '确定从 Gist 删除这把 key？\n\n'
+    + maskKey(key)
+    + '\n\n删除不可撤销；要恢复就把 key 粘回上面的输入框重新推送。'
+  );
+  if (!ok) return;
+
+  try {
+    await persistKeys(gistKeys.filter((_, i) => i !== index), 'delete');
+  } catch (ex) {
+    setVaultBusy(false, '');
+    status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
+  }
+}
+
+async function onClearAllKeys() {
+  if (gistKeys.length === 0) return;
+
+  const ok = confirm(
+    '确定清空 Gist 里的全部 ' + gistKeys.length + ' 把 key？\n\n'
+    + '清空后老师和你的软件会回退到内置凭据（如果内置有效）。此操作不可撤销。'
+  );
+  if (!ok) return;
+
+  try {
+    await persistKeys([], 'clear');
+  } catch (ex) {
+    setVaultBusy(false, '');
+    status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
+  }
+}
+
+/* ==========================================================================
+   六、初始化：Token 存取 / 计数 / 启动自检
    ========================================================================== */
 const STORAGE_KEY = 'classmanager.ai.console.token';
 
@@ -634,12 +994,31 @@ document.getElementById('btnPush').addEventListener('click', onPush);
 document.getElementById('btnTest').addEventListener('click', onTest);
 document.getElementById('selfTest').addEventListener('click', async () => {
   const r = await window.__selfTest();
-  console.log('[selfTest]', r);
   status(r.vectorOk && r.roundTripOk ? 'ok' : 'err', [JSON.stringify(r, null, 2)]);
 });
 document.getElementById('token').addEventListener('change', saveToken);
 document.getElementById('remember').addEventListener('change', saveToken);
 document.getElementById('keys').addEventListener('input', refreshKeyCount);
+document.getElementById('keys').addEventListener('input', markVaultStale);
+document.getElementById('token').addEventListener('input', markVaultStale);
+
+document.getElementById('btnRead').addEventListener('click', () => { readVault(); });
+document.getElementById('btnClearAll').addEventListener('click', () => { onClearAllKeys(); });
+document.getElementById('keyList').addEventListener('click', event => {
+  const btn = event.target.closest('button[data-act]');
+  if (!btn) return;
+  const index = Number(btn.dataset.index);
+  if (btn.dataset.act === 'reveal') {
+    if (revealedKeys.has(index)) {
+      revealedKeys.delete(index);
+    } else {
+      revealedKeys.add(index);
+    }
+    renderVault();
+  } else if (btn.dataset.act === 'delete') {
+    onDeleteKey(index);
+  }
+});
 
 loadToken();
 refreshKeyCount();
