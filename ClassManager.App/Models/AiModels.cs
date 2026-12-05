@@ -44,6 +44,23 @@ public sealed class AiMessage
     /// <summary>是否为错误提示气泡。</summary>
     public bool IsError { get; set; }
 
+    // ===== 产物卡（role = "artifact"）=====
+    // 以前产物卡只活在当前会话的 Messages 里，关掉软件重开就没了；
+    // 这四个字段让它跟着会话一起落盘。全部可空：老会话文件里没有它们，
+    // 反序列化后就是 null/0，不会报错。
+
+    /// <summary>产物绝对路径。为空表示这条消息不是产物卡。</summary>
+    public string? ArtifactPath { get; set; }
+
+    /// <summary>文件名（含扩展名）。</summary>
+    public string? ArtifactName { get; set; }
+
+    /// <summary>字节数。</summary>
+    public long? ArtifactSize { get; set; }
+
+    /// <summary>回读校验是否通过。</summary>
+    public bool? ArtifactVerified { get; set; }
+
     /// <summary>时间。</summary>
     public DateTime Time { get; set; } = DateTime.Now;
 }

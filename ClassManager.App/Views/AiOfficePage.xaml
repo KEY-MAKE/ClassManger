@@ -141,6 +141,10 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" MinHeight="0" />
+                <!-- 计划进度条：夹在消息区和输入区之间，不随消息滚走 -->
+                <RowDefinition Height="Auto" />
+                <!-- 状态条：本地/联网 · 工作区 · 本轮 n/20 次调用 -->
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -172,6 +176,40 @@
                                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                                    Margin="8,0,0,0" />
                                     </StackPanel>
+
+                                    <!-- 工具活动条：这一轮连续的工具调用收成一个分组，默认折叠成
+                                         「✓ 已完成 3 步」，展开看每行（工具名中英并列 + 耗时） -->
+                                    <Expander Visibility="{Binding IsToolGroup, Converter={StaticResource BoolToVisibilityConverter}}"
+                                              HorizontalAlignment="Left"
+                                              Margin="0,0,0,4"
+                                              MaxWidth="640">
+                                        <Expander.Header>
+                                            <TextBlock Text="{Binding ToolGroupSummary}"
+                                                       Style="{StaticResource CaptionTextStyle}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        </Expander.Header>
+                                        <ItemsControl ItemsSource="{Binding ToolCalls}" Margin="2,2,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding DisplayText}"
+                                                               Margin="0,1,0,0"
+                                                               TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
 
                                     <!-- 思考过程 / 工具调用：默认折叠，只留三角标 -->
                                     <Expander Visibility="{Binding HasProcess, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -301,9 +339,85 @@
 
             </Grid>
 
+            <!-- ===== 计划进度条（吸顶）：在 ScrollViewer 之外，消息怎么滚它都原地不动 ===== -->
+            <Border Grid.Row="2"
+                    Margin="0,8,0,0"
+                    Padding="10,6"
+                    CornerRadius="8"
+                    Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    Visibility="{Binding HasPlan, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="计划"
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding PlanProgressText}"
+                                   Style="{StaticResource CaptionTextStyle}"
+                                   HorizontalAlignment="Right"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </Grid>
+
+                    <!-- 步骤多时最多占 3 行，再多的被裁掉（不做滚动，免得和消息区抢滚轮） -->
+                    <ItemsControl ItemsSource="{Binding PlanSteps}"
+                                  Margin="0,4,0,0"
+                                  MaxHeight="54"
+                                  ClipToBounds="True">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayText}"
+                                           Margin="0,0,16,2"
+                                           MaxWidth="320"
+                                           TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== 状态条：本地/联网 · 工作区名 · 本轮调度计数 ===== -->
+            <StackPanel Grid.Row="3"
+                        Orientation="Horizontal"
+                        Margin="2,6,0,0">
+                <TextBlock Text="{Binding StatusBarGlyph}"
+                           FontSize="11"
+                           FontFamily="Segoe UI Emoji"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StatusBarText}"
+                           FontSize="11"
+                           Margin="6,0,0,0"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
                 <!-- 输入区：像 QQ / 微信那样是聊天面板的固定底栏，
                      单独占一行（Auto），消息再多也不会把它顶走 -->
-                <Border Grid.Row="2"
+                <Border Grid.Row="4"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1"

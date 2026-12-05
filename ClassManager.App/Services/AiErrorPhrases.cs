@@ -106,27 +106,30 @@ public static class AiErrorPhrases
         return null;
     }
 
+    /// <summary>工具名 → 中文口语名（工具活动条里中英并列用：`生成 Word（write_docx）`）。</summary>
+    public static string Label(string? toolName) => toolName switch
+    {
+        "write_file" => "写文件",
+        "write_docx" => "生成 Word",
+        "write_xlsx" => "生成 Excel",
+        "write_pptx" => "生成 PPT",
+        "read_file" => "读文件",
+        "list_files" => "列目录",
+        "create_directory" => "建目录",
+        "pdf_to_word" => "PDF 转 Word",
+        "run_python" => "执行 Python",
+        "run_node" => "执行 Node",
+        "install_tool" => "安装组件",
+        "search_tool" => "检索组件",
+        "web_search" => "联网搜索",
+        "web_fetch" => "抓取网页",
+        _ => toolName ?? string.Empty,
+    };
+
     /// <summary>工具名 → 「哪一步」的口语说法。</summary>
     private static string ToolPrefix(string? toolName)
     {
-        var label = toolName switch
-        {
-            "write_file" => "写文件",
-            "write_docx" => "生成 Word",
-            "write_xlsx" => "生成 Excel",
-            "write_pptx" => "生成 PPT",
-            "read_file" => "读文件",
-            "list_files" => "列目录",
-            "create_directory" => "建目录",
-            "pdf_to_word" => "PDF 转 Word",
-            "run_python" => "执行 Python",
-            "run_node" => "执行 Node",
-            "install_tool" => "安装组件",
-            "search_tool" => "检索组件",
-            "web_search" => "联网搜索",
-            "web_fetch" => "抓取网页",
-            _ => string.Empty,
-        };
+        var label = Label(toolName);
 
         if (label.Length == 0)
         {

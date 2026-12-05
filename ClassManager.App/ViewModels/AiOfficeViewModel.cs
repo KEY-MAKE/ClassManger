@@ -3,6 +3,7 @@ using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Windows;
 using ClassManager.App.Models;
@@ -227,6 +228,32 @@ public sealed partial class ChatItem : ObservableObject
         };
     }
 
+    /// <summary>把产物卡写成一条可落盘的 artifact 消息（只进会话文件，不进模型上下文）。</summary>
+    public AiMessage ToArtifactMessage() => new()
+    {
+        Role = "artifact",
+        Content = ArtifactName ?? string.Empty,
+        ArtifactPath = ArtifactPath,
+        ArtifactName = ArtifactName,
+        ArtifactSize = ArtifactSize,
+        ArtifactVerified = ArtifactVerified,
+        Time = DateTime.Now,
+    };
+
+    /// <summary>从会话文件里的 artifact 消息还原出产物卡。文件被删也照常还原，卡片自己显示「文件已不存在」。</summary>
+    public static ChatItem FromArtifactMessage(AiMessage message, string? workspaceRoot) => new()
+    {
+        Role = "artifact",
+        ArtifactPath = message.ArtifactPath,
+        ArtifactName = string.IsNullOrEmpty(message.ArtifactName)
+            ? Path.GetFileName(message.ArtifactPath ?? string.Empty)
+            : message.ArtifactName,
+        ArtifactSize = message.ArtifactSize ?? 0,
+        ArtifactVerified = message.ArtifactVerified ?? false,
+        TimeText = message.Time.ToString("HH:mm"),
+        _artifactBasePath = workspaceRoot ?? string.Empty,
+    };
+
     /// <summary>回读校验：存在 + 非空 +（文本类）能读到非空白内容。</summary>
     private static bool VerifyArtifact(string path, long size)
     {
@@ -355,6 +382,212 @@ public sealed partial class ChatItem : ObservableObject
     partial void OnArtifactSizeChanged(long value) => OnPropertyChanged(nameof(ArtifactSizeText));
 
     partial void OnArtifactVerifiedChanged(bool value) => OnPropertyChanged(nameof(ArtifactVerifyText));
+
+    // ===== 工具活动条（一次任务里的连续工具调用收成一个分组）=====
+
+    private ObservableCollection<ToolCallEntry>? _toolCalls;
+
+    /// <summary>这一组里记的工具调用。为空表示这条消息不是工具活动组。</summary>
+    public ObservableCollection<ToolCallEntry>? ToolCalls
+    {
+        get => _toolCalls;
+        set
+        {
+            _toolCalls = value;
+            OnPropertyChanged(nameof(ToolCalls));
+            RefreshToolGroup();
+        }
+    }
+
+    public bool IsToolGroup => ToolCalls is { Count: > 0 };
+
+    /// <summary>折叠状态下那一行：✓ 已完成 3 步 / ⋯ 正在执行 2/3 步 / ⚠ 已完成 2 步，1 步失败。</summary>
+    public string ToolGroupSummary
+    {
+        get
+        {
+            if (ToolCalls is not { Count: > 0 } calls)
+            {
+                return string.Empty;
+            }
+
+            var total = calls.Count;
+            var running = calls.Count(c => c.Status == ToolCallEntry.StatusRunning);
+            var failed = calls.Count(c => c.Status == ToolCallEntry.StatusFailed);
+            var skipped = calls.Count(c => c.Status == ToolCallEntry.StatusSkipped);
+            var finished = total - running;
+
+            if (running > 0)
+            {
+                return $"⋯ 正在执行 {finished}/{total} 步";
+            }
+
+            if (failed > 0)
+            {
+                return $"⚠ 已完成 {total - failed - skipped} 步，{failed} 步失败";
+            }
+
+            return skipped > 0
+                ? $"✓ 已完成 {total - skipped} 步（{skipped} 步已跳过）"
+                : $"✓ 已完成 {total} 步";
+        }
+    }
+
+    /// <summary>状态变化后刷新摘要（集合内部增删不会自动通知）。</summary>
+    public void RefreshToolGroup()
+    {
+        OnPropertyChanged(nameof(IsToolGroup));
+        OnPropertyChanged(nameof(ToolGroupSummary));
+    }
+}
+
+/// <summary>
+/// 工具活动条里的一行：哪个工具、对谁、成没成、花了多久。
+/// <para>
+/// 工具名中英并列（<c>生成 Word（write_docx）</c>）：老师截图反馈时，
+/// 客服/开发一眼就能对上日志里的原名。
+/// </para>
+/// </summary>
+public sealed partial class ToolCallEntry : ObservableObject
+{
+    public const string StatusRunning = "running";
+    public const string StatusSuccess = "success";
+    public const string StatusFailed = "failed";
+    public const string StatusSkipped = "skipped";
+
+    /// <summary>工具原名，如 write_docx。</summary>
+    [ObservableProperty]
+    private string _tool = string.Empty;
+
+    /// <summary>工具中文名，如 生成 Word。</summary>
+    [ObservableProperty]
+    private string _toolLabel = string.Empty;
+
+    /// <summary>操作对象：文件名 / 查询词 / 包名 / 网址。</summary>
+    [ObservableProperty]
+    private string _target = string.Empty;
+
+    /// <summary>running / success / failed / skipped。</summary>
+    [ObservableProperty]
+    private string _status = StatusRunning;
+
+    /// <summary>耗时（毫秒）。</summary>
+    [ObservableProperty]
+    private long _durationMs;
+
+    /// <summary>失败/跳过的一句话原因。</summary>
+    [ObservableProperty]
+    private string? _errorOrDigest;
+
+    /// <summary>状态符号（不用动画，WPF-UI 里做转圈容易卡）。</summary>
+    public string Glyph => Status switch
+    {
+        StatusSuccess => "✓",
+        StatusFailed => "✗",
+        StatusSkipped => "–",
+        _ => "⋯",
+    };
+
+    public bool IsFailed => Status == StatusFailed;
+
+    public string DurationText => DurationMs <= 0
+        ? string.Empty
+        : DurationMs < 1000
+            ? $"{DurationMs}ms"
+            : $"{DurationMs / 1000d:0.0}s";
+
+    /// <summary>整行文字：`✓ 生成 Word（write_docx）  第三单元_整理版.docx  1.1s`。</summary>
+    public string DisplayText
+    {
+        get
+        {
+            var name = string.IsNullOrEmpty(ToolLabel) ? Tool : $"{ToolLabel}（{Tool}）";
+
+            var detail = Status is StatusFailed or StatusSkipped
+                ? ErrorOrDigest ?? (Status == StatusFailed ? "失败" : "已跳过")
+                : Target;
+
+            var line = $"{Glyph} {name}";
+
+            if (!string.IsNullOrEmpty(detail))
+            {
+                line += "  " + detail;
+            }
+
+            if (DurationText.Length > 0)
+            {
+                line += "  " + DurationText;
+            }
+
+            return line;
+        }
+    }
+
+    partial void OnStatusChanged(string value)
+    {
+        OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(IsFailed));
+        OnPropertyChanged(nameof(DisplayText));
+    }
+
+    partial void OnDurationMsChanged(long value) => OnPropertyChanged(nameof(DurationText));
+
+    partial void OnErrorOrDigestChanged(string? value) => OnPropertyChanged(nameof(DisplayText));
+
+    partial void OnTargetChanged(string value) => OnPropertyChanged(nameof(DisplayText));
+
+    partial void OnToolChanged(string value) => OnPropertyChanged(nameof(DisplayText));
+
+    partial void OnToolLabelChanged(string value) => OnPropertyChanged(nameof(DisplayText));
+}
+
+/// <summary>计划里的一步（状态：pending / running / done / failed）。</summary>
+public sealed partial class PlanStep : ObservableObject
+{
+    public const string StatePending = "pending";
+    public const string StateRunning = "running";
+    public const string StateDone = "done";
+    public const string StateFailed = "failed";
+
+    [ObservableProperty]
+    private int _index;
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    [ObservableProperty]
+    private string _state = StatePending;
+
+    /// <summary>状态图标：○ ⋯ ✓ ✗（静态字符，不用动画）。</summary>
+    public string Glyph => State switch
+    {
+        StateDone => "✓",
+        StateRunning => "⋯",
+        StateFailed => "✗",
+        _ => "○",
+    };
+
+    public bool IsDone => State == StateDone;
+
+    public bool IsRunning => State == StateRunning;
+
+    public bool IsFailed => State == StateFailed;
+
+    /// <summary>一行文字：`✓ 2. 提取试卷结构`。</summary>
+    public string DisplayText => $"{Glyph} {Index}. {Title}";
+
+    partial void OnStateChanged(string value)
+    {
+        OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(DisplayText));
+        OnPropertyChanged(nameof(IsDone));
+        OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(IsFailed));
+    }
+
+    partial void OnIndexChanged(int value) => OnPropertyChanged(nameof(DisplayText));
+
+    partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(DisplayText));
 }
 
 /// <summary>AI 办公页 ViewModel：多会话、流式对话、本地文件工具（工作区沙箱 + 写前确认）。</summary>
@@ -391,6 +624,65 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     private AiSettings _settings;
     private AiFileTools _tools;
     private List<AiMessage> _history = new();
+
+    /// <summary>
+    /// 当前会话的产物卡（role = "artifact"）。单独一份、不进 <c>_history</c>：
+    /// 回传模型时不能多出一条它不认识的角色；落盘时再按时间嵌回消息列表。
+    /// </summary>
+    private readonly List<AiMessage> _artifacts = new();
+
+    /// <summary>
+    /// 一次任务的硬预算：不管模型怎么绕，最多调这么多次。
+    /// 没有这层兜底时，工具反复失败会一直续跑，用户以为"没在用"其实在后台烧 token。
+    /// 只按**次数**兜底，不按时长 —— 长任务（大表格、逐页 OCR、批量转换）本来就慢，
+    /// 不该被时间掐断；用户随时可以自己点「停止」。
+    /// </summary>
+    private const int MaxApiCallsPerTask = 20;
+
+    /// <summary>本次任务已经发了几次模型请求（状态条上的 3/20）。</summary>
+    private int _taskApiCalls;
+
+    /// <summary>本次任务是否调用过联网工具（状态条上的「本地 / 联网」）。</summary>
+    private bool _taskNetworked;
+
+    /// <summary>计划进度（吸顶常驻，不随消息滚动）。</summary>
+    public ObservableCollection<PlanStep> PlanSteps { get; } = new();
+
+    public bool HasPlan => PlanSteps.Count > 0;
+
+    /// <summary>计划完成度：2/4。</summary>
+    public string PlanProgressText =>
+        $"{PlanSteps.Count(s => s.State == PlanStep.StateDone)}/{PlanSteps.Count}";
+
+    /// <summary>状态条文字：本地 · 高三(2)班 · 本轮 3/20 次调用 · 未联网。</summary>
+    public string StatusBarText =>
+        ComposeStatusBarText(_taskNetworked, WorkspaceName, _taskApiCalls, MaxApiCallsPerTask);
+
+    /// <summary>状态条文案（纯函数，便于单测）。</summary>
+    public static string ComposeStatusBarText(bool networked, string workspaceName, int calls, int maxCalls) =>
+        $"{LocalOrNetworked(networked)} · {workspaceName} · 本轮 {calls}/{maxCalls} 次调用 · {(networked ? "已联网" : "未联网")}";
+
+    private static string LocalOrNetworked(bool networked) => networked ? "联网" : "本地";
+
+    /// <summary>工作区目录名（只显示最后一级，全路径太长会把状态条撑爆）。</summary>
+    public string WorkspaceName
+    {
+        get
+        {
+            try
+            {
+                var name = Path.GetFileName(WorkspacePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                return string.IsNullOrEmpty(name) ? "工作区" : name;
+            }
+            catch
+            {
+                return "工作区";
+            }
+        }
+    }
+
+    /// <summary>状态条左侧的圆点：联网时提醒一句，本地时是绿的。</summary>
+    public string StatusBarGlyph => _taskNetworked ? "🔵" : "🟢";
 
     // ===== 上下文预算 =====
     // 模型窗口不确定，两级处理：到 48K 先轻量压缩，还压不住到 64K 丢最早几轮。
@@ -964,6 +1256,12 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     [ObservableProperty]
     private string _workspacePath = string.Empty;
 
+    partial void OnWorkspacePathChanged(string value)
+    {
+        OnPropertyChanged(nameof(WorkspaceName));
+        OnPropertyChanged(nameof(StatusBarText));
+    }
+
     [ObservableProperty]
     private bool _isFullDisk;
 
@@ -1054,6 +1352,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
         Messages.Clear();
         _history = new List<AiMessage>();
+        _artifacts.Clear();
+        ResetPlan();
+        RefreshStatusBar();
 
         if (value is null)
         {
@@ -1062,6 +1363,15 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
         foreach (var message in value.Messages)
         {
+            // 产物卡：只还原卡片，不进 _history（模型不认识这个角色）。
+            // 文件被删也照常还原——卡片自己会显示「文件已不存在」，消息不能丢。
+            if (message.Role == "artifact")
+            {
+                _artifacts.Add(message);
+                Messages.Add(ChatItem.FromArtifactMessage(message, WorkspacePath));
+                continue;
+            }
+
             // 系统内部纠错提示不是用户说的话，恢复时丢掉（否则模型会一直以为用户说过）
             if (message.Role == "user" && AiInternalMarkup.IsSystemCorrection(message.Content))
             {
@@ -1421,14 +1731,15 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             // 没有这层兜底时，工具反复失败会一直续跑，用户以为"没在用"其实在后台烧 token。
             // 只按**次数**兜底，不按时长 —— 长任务（大表格、逐页 OCR、批量转换）本来就慢，
             // 不该被时间掐断；用户随时可以自己点「停止」。
-            var apiCalls = 0;
-
-            const int MaxApiCallsPerTask = 20;
+            _taskApiCalls = 0;
+            _taskNetworked = false;
+            ResetPlan();
+            RefreshStatusBar();
 
             while (round < MaxToolRounds)
             {
                 // 请求次数上限
-                if (apiCalls >= MaxApiCallsPerTask)
+                if (_taskApiCalls >= MaxApiCallsPerTask)
                 {
                     StatusText = "本次任务请求次数已达上限";
                     Messages.Add(new ChatItem
@@ -1441,8 +1752,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     break;
                 }
 
-                apiCalls++;
+                _taskApiCalls++;
                 round++;
+                RefreshStatusBar();
                 token.ThrowIfCancellationRequested();
 
                 var bubble = new ChatItem { Role = "assistant", IsStreaming = true };
@@ -1562,6 +1874,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
                 bubble.Content = assistantMessage.DisplayContent;
                 bubble.Reasoning = assistantMessage.Reasoning;
+
+                // 计划条：从这轮回复里解析「我打算这么做」那段，并推进「第 N 步完成」
+                UpdatePlanFromText(result.Content);
                 assistantMessage.ToolCalls = result.ToolCalls.Count > 0 ? result.ToolCalls.ToList() : null;
 
                 // 有工具调用、或有正文/思考 → 入历史；什么都没有 → 不入（避免空消息）
@@ -1655,9 +1970,38 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                 {
                     token.ThrowIfCancellationRequested();
 
+                    // 工具活动条：这一轮里连续的工具调用收进同一个分组，默认折叠成
+                    // 「✓ 已完成 3 步」，展开才看每一行（工具名中英并列，便于对照日志）。
+                    bubble.ToolCalls ??= new ObservableCollection<ToolCallEntry>();
+
+                    var entry = new ToolCallEntry
+                    {
+                        Tool = call.Name,
+                        ToolLabel = AiErrorPhrases.Label(call.Name),
+                        Target = DescribeToolTarget(call.Name, call.Arguments),
+                        Status = ToolCallEntry.StatusRunning,
+                    };
+
+                    bubble.ToolCalls.Add(entry);
+                    bubble.RefreshToolGroup();
+
+                    if (call.Name is "web_search" or "web_fetch")
+                    {
+                        _taskNetworked = true;
+                        RefreshStatusBar();
+                    }
+
                     StatusText = $"正在执行 {call.Name}…";
 
+                    var clock = Stopwatch.StartNew();
                     var output = await _tools.ExecuteAsync(call.Name, call.Arguments, token).ConfigureAwait(true);
+                    clock.Stop();
+
+                    var (status, digest) = ClassifyToolOutput(output);
+                    entry.DurationMs = clock.ElapsedMilliseconds;
+                    entry.ErrorOrDigest = digest;
+                    entry.Status = status;
+                    bubble.RefreshToolGroup();
 
                     var toolMessage = new AiMessage
                     {
@@ -1668,13 +2012,8 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     };
                     _history.Add(toolMessage);
 
-                    // 工具调用不单独占正文，折叠进「过程」里。
-                    // 过程区也是用户能看到的，所以这里照样走「人话 + 脱敏」。
-                    var stepOutput = AiErrorPhrases.LooksLikeError(output)
-                        ? AiErrorPhrases.Humanize(output, call.Name)
-                        : AiTextSanitizer.Redact(output);
-
-                    bubble.Steps.Add($"{call.Name}（{Shorten(call.Arguments, 80)}）→ {Shorten(stepOutput, 160)}");
+                    // 工具调用不再往「过程」里塞一行文字：现在有专门的活动条（带状态和耗时），
+                    // 两处都写会重复。
 
                     // 写入类工具成功 → 往对话里插一张产物卡（点一下就能打开文件，
                     // 不用再去目录里翻）。同一轮的多个产物各占一张，不合并。
@@ -1683,6 +2022,11 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     if (artifact is not null)
                     {
                         Messages.Add(artifact);
+
+                        // 卡片同时记一条 artifact 消息：它只进会话文件、不进 _history，
+                        // 模型上下文里不会多出一条不认识的角色。
+                        _artifacts.Add(artifact.ToArtifactMessage());
+
                         StatusText = $"已生成 {artifact.ArtifactName}（{artifact.ArtifactSizeText}）";
                     }
 
@@ -1726,6 +2070,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                 });
             }
 
+            FinishPlan();
             Persist();
             UpdateStatusTexts();
         }
@@ -1748,6 +2093,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
         finally
         {
+            // 取消/异常也要收尾：不留一个假装还在跑的计划步骤
+            FinishPlan();
+            RefreshStatusBar();
             IsBusy = false;
             _cts?.Dispose();
             _cts = null;
@@ -2046,6 +2394,253 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     }
 
     /// <summary>把当前会话状态落盘（每步都存，保证重启/切页不丢）。</summary>
+    // ================= 工具活动条 / 计划条 / 状态条 =================
+
+    /// <summary>计划行：`> 1. 提取试卷结构`。</summary>
+    private static readonly Regex PlanLinePattern = new(
+        @"^>\s*(\d{1,2})\s*[.、．]\s*(.+)$",
+        RegexOptions.Compiled);
+
+    /// <summary>进度句：「第 2 步完成」「第 3 步失败」。</summary>
+    private static readonly Regex PlanProgressPattern = new(
+        @"第\s*(\d{1,2})\s*步\s*(完成|做完|搞定|失败|没成功|出错)",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// 从 AI 的回复里解析计划（不让模型额外输出结构化数据，就用它自己写的
+    /// 「我打算这么做：」+「> 1. …」那段）。
+    /// </summary>
+    public static List<PlanStep> ParsePlanSteps(string? text)
+    {
+        var steps = new List<PlanStep>();
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return steps;
+        }
+
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        var header = Array.FindIndex(lines, line => line.Contains("我打算这么做", StringComparison.Ordinal));
+        var start = header >= 0 ? header + 1 : 0;
+
+        for (var i = start; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+
+            var match = PlanLinePattern.Match(line);
+
+            if (match.Success)
+            {
+                steps.Add(new PlanStep
+                {
+                    Index = int.Parse(match.Groups[1].Value),
+                    Title = match.Groups[2].Value.Trim(),
+                    State = PlanStep.StatePending,
+                });
+                continue;
+            }
+
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            // 计划块到第一条普通正文为止（有标题时严格些；没标题时靠下面的「至少两行」兜底）
+            if (header >= 0)
+            {
+                break;
+            }
+        }
+
+        // 没有标题行时，孤零零一行不算计划（避免把正文里的引用当成计划）
+        if (header < 0 && steps.Count < 2)
+        {
+            steps.Clear();
+        }
+
+        return steps;
+    }
+
+    /// <summary>把「第 N 步完成 / 失败」落到对应步骤上（序号匹配不到就不动）。</summary>
+    public static void ApplyPlanProgress(IList<PlanStep> steps, string? text)
+    {
+        if (steps.Count == 0)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            foreach (Match match in PlanProgressPattern.Matches(text))
+            {
+                var index = int.Parse(match.Groups[1].Value);
+                var step = steps.FirstOrDefault(s => s.Index == index);
+
+                if (step is null)
+                {
+                    continue;
+                }
+
+                var word = match.Groups[2].Value;
+                step.State = word is "失败" or "没成功" or "出错"
+                    ? PlanStep.StateFailed
+                    : PlanStep.StateDone;
+
+                // 「第 N 步完成」意味着前面的步骤也做完了：把还挂着「进行中」的更早步骤一并收掉，
+                // 免得进度条上永远停着一个装作在跑的圈。
+                if (step.State == PlanStep.StateDone)
+                {
+                    foreach (var earlier in steps.Where(s => s.Index < index && s.State == PlanStep.StateRunning))
+                    {
+                        earlier.State = PlanStep.StateDone;
+                    }
+                }
+            }
+        }
+
+        // 没有「进行中」的步骤时，把第一个还没做的标成进行中
+        if (steps.All(s => s.State != PlanStep.StateRunning))
+        {
+            var next = steps.FirstOrDefault(s => s.State == PlanStep.StatePending);
+
+            if (next is not null)
+            {
+                next.State = PlanStep.StateRunning;
+            }
+        }
+    }
+
+    /// <summary>用一段 AI 回复刷新计划条：解析出新计划就换掉旧的，否则只推进进度。</summary>
+    private void UpdatePlanFromText(string? text)
+    {
+        var parsed = ParsePlanSteps(text);
+
+        if (parsed.Count > 0)
+        {
+            PlanSteps.Clear();
+
+            foreach (var step in parsed)
+            {
+                PlanSteps.Add(step);
+            }
+        }
+
+        ApplyPlanProgress(PlanSteps, text);
+        RefreshPlan();
+    }
+
+    /// <summary>任务结束时把「⋯ 进行中」收回成「○ 未开始」，不留一个假装还在跑的圈。</summary>
+    private void FinishPlan()
+    {
+        foreach (var step in PlanSteps.Where(s => s.State == PlanStep.StateRunning))
+        {
+            step.State = PlanStep.StatePending;
+        }
+
+        RefreshPlan();
+    }
+
+    /// <summary>开新任务时清空计划条。</summary>
+    private void ResetPlan()
+    {
+        PlanSteps.Clear();
+        RefreshPlan();
+    }
+
+    private void RefreshPlan()
+    {
+        OnPropertyChanged(nameof(HasPlan));
+        OnPropertyChanged(nameof(PlanProgressText));
+    }
+
+    private void RefreshStatusBar()
+    {
+        OnPropertyChanged(nameof(StatusBarText));
+        OnPropertyChanged(nameof(StatusBarGlyph));
+    }
+
+    /// <summary>工具活动条上的「对象」：文件名 / 查询词 / 包名 / 网址。</summary>
+    public static string DescribeToolTarget(string toolName, string? argumentsJson)
+    {
+        string path = string.Empty;
+        string query = string.Empty;
+
+        try
+        {
+            var args = JsonNode.Parse(string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
+
+            path = args?["path"]?.GetValue<string>() ?? string.Empty;
+            query = args?["query"]?.GetValue<string>()
+                    ?? args?["package"]?.GetValue<string>()
+                    ?? args?["url"]?.GetValue<string>()
+                    ?? string.Empty;
+        }
+        catch
+        {
+            // 参数不是合法 JSON：下面退回截断原文
+        }
+
+        switch (toolName)
+        {
+            case "write_file":
+            case "write_docx":
+            case "write_xlsx":
+            case "write_pptx":
+            case "read_file":
+            case "pdf_to_word":
+                return path.Length == 0
+                    ? Shorten(argumentsJson ?? string.Empty, 40)
+                    : Shorten(Path.GetFileName(path), 40);
+
+            case "list_files":
+            case "create_directory":
+                return Shorten(string.IsNullOrEmpty(path) ? "工作区" : Path.GetFileName(path.TrimEnd('\\', '/')), 40);
+
+            case "web_search":
+            case "search_tool":
+            case "web_fetch":
+                return Shorten(query, 40);
+
+            case "install_tool":
+                return Shorten(query, 40);
+
+            case "run_python":
+            case "run_node":
+                return "脚本";
+
+            default:
+                return Shorten(argumentsJson ?? string.Empty, 40);
+        }
+    }
+
+    /// <summary>工具结果 → 活动条状态 + 一句话说明。</summary>
+    public static (string Status, string? Digest) ClassifyToolOutput(string? output)
+    {
+        var text = (output ?? string.Empty).Trim();
+
+        if (text.Length == 0)
+        {
+            return (ToolCallEntry.StatusFailed, "没有任何返回");
+        }
+
+        if (text.Contains("用户拒绝", StringComparison.Ordinal))
+        {
+            return (ToolCallEntry.StatusSkipped, "你拒绝了这一步");
+        }
+
+        var failed = AiErrorPhrases.LooksLikeError(text)
+                     || text.Contains("失败", StringComparison.Ordinal)
+                     || text.Contains("不可用", StringComparison.Ordinal)
+                     || text.Contains("不能为空", StringComparison.Ordinal);
+
+        if (failed)
+        {
+            return (ToolCallEntry.StatusFailed, Shorten(AiErrorPhrases.Humanize(text, brief: true), 60));
+        }
+
+        return (ToolCallEntry.StatusSuccess, null);
+    }
+
     private void Persist()
     {
         List<AiConversation> snapshot;
@@ -2054,7 +2649,11 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         {
             if (SelectedConversation is not null)
             {
-                SelectedConversation.Messages = new List<AiMessage>(_history);
+                // 产物卡按时间嵌回消息列表（它不在 _history 里，不能直接混进回传上下文）
+                SelectedConversation.Messages = _history
+                    .Concat(_artifacts)
+                    .OrderBy(m => m.Time)
+                    .ToList();
                 SelectedConversation.UpdatedAt = DateTime.Now;
             }
 
@@ -2098,6 +2697,11 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                 Arguments = c.Arguments,
             }).ToList(),
             IsError = m.IsError,
+            // 产物卡字段：老会话里没有这两个字段，反序列化出来就是 null
+            ArtifactPath = m.ArtifactPath,
+            ArtifactName = m.ArtifactName,
+            ArtifactSize = m.ArtifactSize,
+            ArtifactVerified = m.ArtifactVerified,
             Time = m.Time,
         }).ToList(),
     };
