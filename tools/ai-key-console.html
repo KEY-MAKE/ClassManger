@@ -245,6 +245,22 @@
     font-weight: 500;
   }
 
+  /* 「替换全部」是破坏性操作：和主按钮同尺寸，但用砖红实心，一眼能区分 */
+  .actions button.danger {
+    padding: 10px 20px;
+    font-size: 14px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  }
+
+  .actions-note {
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .actions-note b { color: var(--accent); font-weight: 600; }
+  .actions-note .d { color: var(--err); font-weight: 600; }
+
   footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
   footer code { color: #b8c0cc; }
 </style>
@@ -253,7 +269,6 @@
 <main>
   <h1>ClassManager AI 凭据控制台</h1>
   <p class="lead">换 key 只需三步：粘贴新 key → 加密 → 推到 GitHub 私有 Gist。老师下次启动软件会自动拉取生效，不用重新发版。</p>
-
   <fieldset>
     <legend>① API Key（每行一个，sk- 开头）</legend>
     <textarea id="keys" spellcheck="false" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx&#10;sk-yyyyyyyyyyyyyyyyyyyyyyyy"></textarea>
@@ -274,10 +289,15 @@
   </fieldset>
 
   <div class="actions">
-    <button id="btnPush">加密并推送</button>
+    <button id="btnAppend">追加到现有</button>
+    <button id="btnReplace" class="danger" type="button">替换全部</button>
     <button id="btnTest" class="secondary">测试解密</button>
     <button id="selfTest" class="secondary">自检</button>
   </div>
+  <p class="actions-note">
+    <b>追加到现有</b>（推荐）：先读出 Gist 里现有的 key，和输入框里的合并去重，再整体推回去——<b>不会删掉任何一把旧的</b>。
+    <span class="d">替换全部</span>：用输入框的内容整体覆盖云端，会先弹确认框。
+  </p>
 
   <fieldset id="vaultBox">
     <legend>④ 当前 Gist 中的 Key</legend>
@@ -298,7 +318,7 @@
   <div id="status">就绪。</div>
 
   <footer>
-    推送前会自动自检一次，算法与客户端保持一致；对不上会立刻报错，不会推到云端。
+    推送前会自动自检一次，算法与客户端保持一致；对不上会立刻报错，不会推到云端。推送报错时会自动回读 Gist 核对，避免「其实已经写进去了」却报失败。
   </footer>
 </main>
 
@@ -510,15 +530,87 @@ async function githubPatch(gistId, token, fileName, content) {
    三、按钮行为
    ========================================================================== */
 
-async function onPush() {
-  const btn = document.getElementById('btnPush');
-  const testBtn = document.getElementById('btnTest');
-  btn.disabled = true;
-  testBtn.disabled = true;
+/* —— 从 Gist 读出并解出现有 keys；解不开就抛错，由调用方决定中止 —— */
+async function loadRemoteState(gistId, token) {
+  const got = await githubGet(gistId, token);
+  const file = pickFile(got.json, FILE_NAME);
+  const state = { base: null, keys: [], contentLength: file.content.length, note: '', readable: false };
+
+  if (!file.name) {
+    state.note = 'Gist 里没有 ' + FILE_NAME + '（现有文件：' + (file.names.join('、') || '无') + '），按 0 把处理';
+    state.readable = true;
+    return state;
+  }
+  if (file.truncated) {
+    state.note = '现有文件太大被 GitHub 截断，拿不到完整密文';
+    return state;
+  }
+  if (!file.content.trim()) {
+    state.note = '现有文件是空的，按 0 把处理';
+    state.readable = true;
+    return state;
+  }
+
+  // 解不开只标记「读到了但解不开」，不抛错：追加模式要据此中止，替换模式要据此警告
+  let parsed;
+  try {
+    parsed = JSON.parse(await decryptText(file.content));
+  } catch (ex) {
+    // OperationError 的 message 可能是空串，兜到 name 上，别让提示变成「解不开（）」
+    state.note = '现有内容解不开（' + (String(ex.message || '').split('\n')[0] || ex.name || '未知错误') + '）';
+    return state;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    state.note = '现有内容解出来不是 JSON 对象';
+    return state;
+  }
+
+  state.base = parsed;
+  state.keys = Array.isArray(parsed.keys) ? parsed.keys.slice() : [];
+  state.readable = true;
+  state.note = '已解开现有内容（' + state.keys.length + ' 把 key）';
+  return state;
+}
+
+/** 数组逐项比较：判断「推上去的」是不是「我要推的」。 */
+function sameKeys(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/** 推送报错后回读核对：Gist 上到底有没有变成预期内容。 */
+async function confirmRemote(gistId, token, expectKeys) {
+  try {
+    const now = await loadRemoteState(gistId, token);
+    return { ok: now.readable && sameKeys(now.keys, expectKeys), keys: now.readable ? now.keys : null, note: now.note };
+  } catch (ex) {
+    return { ok: false, keys: null, error: ex };
+  }
+}
+
+const PUSH_BUTTONS = ['btnAppend', 'btnReplace', 'btnTest'];
+
+function setPushBusy(busy) {
+  for (const id of PUSH_BUTTONS) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = busy;
+  }
+}
+
+/**
+ * 推送。mode: 'append'（默认，合并去重，不删旧的）| 'replace'（整体覆盖，需二次确认）
+ */
+async function onPush(mode) {
+  setPushBusy(true);
 
   try {
-    const keys = readKeys();
-    if (keys.length === 0) {
+    const inputKeys = readKeys();
+    if (inputKeys.length === 0) {
       throw new Error('没有识别到 key（每行一个，必须以 sk- 开头）');
     }
 
@@ -527,89 +619,168 @@ async function onPush() {
 
     status('warn', ['<span class="y">① 读取 Gist 现有内容…</span>']);
 
-    let base = null;
-    let beforeLength = 0;
-    let beforeState = '';
-
+    let remote;
     try {
-      const got = await githubGet(gistId, token);
-      const file = pickFile(got.json, FILE_NAME);
-      beforeLength = file.content.length;
-
-      if (!file.name) {
-        beforeState = 'Gist 里没有 ' + FILE_NAME + '（现有文件：' + (file.names.join('、') || '无') + '），将新建';
-      } else if (file.truncated) {
-        beforeState = '现有文件过大被 GitHub 截断，无法解出旧结构，用内置默认结构';
-      } else if (!file.content.trim()) {
-        beforeState = '现有文件是空的，用内置默认结构';
-      } else {
-        try {
-          const plain = await decryptText(file.content);
-          const parsed = JSON.parse(plain);
-          if (parsed && typeof parsed === 'object') {
-            base = parsed;
-            beforeState = '已解开现有内容（' + (Array.isArray(parsed.keys) ? parsed.keys.length : 0) + ' 把 key）';
-          }
-        } catch (ex) {
-          beforeState = '现有内容解不开（' + ex.message + '），保留旧的 baseUrl/model/models，只换 keys';
-        }
-      }
+      remote = await loadRemoteState(gistId, token);
     } catch (ex) {
-      // 读不到现有内容也要能推（否则换 key 的第一个动作就卡死）
-      beforeState = '读取现有内容失败（' + String(ex.message).split('\n')[0] + '），用内置默认结构继续';
+      throw new Error(
+        '读不到 Gist 现有内容（' + String(ex.message).split('\n')[0] + '），已中止，没有推送。\n'
+        + (mode === 'append'
+          ? '「追加到现有」必须先读到现有 key 才能合并，读不到就不敢写。'
+          : '「替换全部」也要先读到现有内容，否则 models / baseUrl 会被重置成内置默认值。')
+      );
     }
 
-    // 合并：baseUrl / model / fallbacks / models 沿用旧的，只替换 keys。
-    // remote 字段（含 token）绝不写进 Gist —— Gist 里只放模型目录 + keys 的密文。
+    // 追加模式绝不在「现有内容解不开」的情况下盲写，否则就是一次静默的数据丢失
+    if (mode === 'append' && !remote.readable) {
+      throw new Error(
+        remote.note + '，「追加到现有」不会盲写，已中止，Gist 没有改动。\n'
+        + '如果确认要覆盖云端现有内容，请改用「替换全部」。'
+      );
+    }
+
+    // 合并：追加 = 现有在前、新增在后、按完整字符串去重；替换 = 只用输入框
+    let finalKeys;
+    let dupCount = 0;
+    if (mode === 'append') {
+      finalKeys = remote.keys.slice();
+      const seen = new Set(finalKeys);
+      for (const key of inputKeys) {
+        if (seen.has(key)) {
+          dupCount++;
+          continue;
+        }
+        seen.add(key);
+        finalKeys.push(key);
+      }
+    } else {
+      finalKeys = inputKeys.slice();
+    }
+
+    const oldCount = remote.keys.length;
+    const summary = !remote.readable
+      ? '云端内容读不出来 → 整体覆盖为 ' + finalKeys.length + ' 把（models 重置为内置默认值）'
+      : mode === 'append'
+        ? '现有 ' + oldCount + ' 把 + 输入 ' + inputKeys.length + ' 把（其中 ' + dupCount + ' 把重复）→ 结果 ' + finalKeys.length + ' 把'
+        : '现有 ' + oldCount + ' 把 → 替换为 ' + finalKeys.length + ' 把（旧的 ' + oldCount + ' 把将被删除）';
+
+    // 替换是破坏性操作：数量和后果都写进确认框，别让用户凭印象点下去
+    if (mode === 'replace') {
+      let ask;
+      if (!remote.readable) {
+        ask = '云端现有内容解不开，读不到里面有几把 key。\n'
+          + '点确定后会整体覆盖成你输入的 ' + inputKeys.length + ' 把，models / baseUrl 重置为内置默认值。\n确定吗？';
+      } else if (oldCount > 0) {
+        ask = '这会把 Gist 里现有的 ' + oldCount + ' 把 key 全部替换成你输入的 ' + inputKeys.length + ' 把。\n'
+          + '原来的 ' + oldCount + ' 把将被删除，无法恢复。确定吗？';
+      } else {
+        ask = 'Gist 里现在没有 key，会写入你输入的 ' + inputKeys.length + ' 把。确定吗？';
+      }
+      if (!window.confirm(ask)) {
+        status('warn', [
+          '<span class="y">已取消，Gist 未改动。</span>',
+          '',
+          line('现有', oldCount + ' 把'),
+          line('输入', inputKeys.length + ' 把')
+        ]);
+        return;
+      }
+    }
+
+    // baseUrl / model / fallbacks / models 沿用旧的，只换 keys。
+    // remote 字段（含 token）绝不写进 Gist。
+    const base = remote.base;
     const merged = {
       baseUrl: (base && base.baseUrl) || DEFAULT_STRUCTURE.baseUrl,
       model: (base && base.model) || DEFAULT_STRUCTURE.model,
       fallbacks: (base && Array.isArray(base.fallbacks) && base.fallbacks.length ? base.fallbacks : DEFAULT_STRUCTURE.fallbacks),
       models: (base && Array.isArray(base.models) && base.models.length ? base.models : DEFAULT_STRUCTURE.models),
-      keys: keys
+      keys: finalKeys
     };
 
     const plainJson = JSON.stringify(merged);
     const cipherText = await encryptText(plainJson);
 
-    // 推之前先自解一遍，避免把推不回去的密文送到云端
+    // 推之前先自解一遍，比对的必须是「最终要推的数组」
     const verify = JSON.parse(await decryptText(cipherText));
-    if (!Array.isArray(verify.keys) || verify.keys.length !== keys.length) {
+    if (!sameKeys(verify.keys, finalKeys)) {
       throw new Error('自检失败：加密后的内容解不回来（不推送）');
     }
 
     status('warn', [
-      '<span class="y">② 推送密文到 Gist…</span>',
+      '<span class="y">② 合并</span>',
+      line(mode === 'append' ? '追加' : '替换', summary),
+      '',
+      '<span class="y">③ 推送密文到 Gist…</span>',
       line('明文', plainJson.length + ' 字符'),
       line('密文', cipherText.length + ' 字符')
     ]);
 
-    await githubPatch(gistId, token, FILE_NAME, cipherText);
+    let patchError = null;
+    try {
+      await githubPatch(gistId, token, FILE_NAME, cipherText);
+    } catch (ex) {
+      patchError = ex;
+    }
 
-    status('ok', [
-      '<span class="g">已推送。老师下次启动软件自动生效。</span>',
+    // fetch 抛错 ≠ 没写进去（CORS 超时 / 网络抖动时请求其实已到达服务端）。
+    // 先回读核对，核对一致就算成功，别给用户一个假的「失败」。
+    let recovered = false;
+    if (patchError) {
+      status('warn', [
+        '<span class="y">推送时报错，回读 Gist 核对是否其实已写入…</span>',
+        line('报错', String(patchError.message).split('\n')[0]),
+        line('预期', finalKeys.length + ' 把')
+      ]);
+
+      const check = await confirmRemote(gistId, token, finalKeys);
+
+      if (!check.ok) {
+        if (check.keys === null) {
+          throw new Error(
+            '推送失败：' + String(patchError.message).split('\n')[0] + '\n'
+            + '回读也失败（' + String((check.error && check.error.message) || '未知原因').split('\n')[0] + '），'
+            + '不确定 Gist 是否已被改动。请点「读取」核对后再操作。'
+          );
+        }
+        throw new Error(
+          '推送失败：' + String(patchError.message).split('\n')[0] + '\n'
+          + '回读核对不一致：Gist 上现在是 ' + check.keys.length + ' 把 key（预期 ' + finalKeys.length + ' 把）。'
+        );
+      }
+      recovered = true;
+    }
+
+    // 成功后同步 ④ 的列表，避免界面还停在推送前的旧状态
+    gistMeta = merged;
+    gistKeys = finalKeys.slice();
+    revealedKeys = new Set();
+    vaultStale = false;
+    renderVault();
+
+    status(recovered ? 'warn' : 'ok', [
+      recovered
+        ? '<span class="y">已推送（响应超时，但已核对 Gist 内容一致）。</span>'
+        : '<span class="g">已推送。老师下次启动软件自动生效。</span>',
       '',
-      line('模型', merged.model + '（目录 ' + merged.models.length + ' 项）'),
-      line('key 数量', keys.length + ' 把'),
-      line('旧内容', beforeLength + ' 字符'),
-      line('新内容', cipherText.length + ' 字符'),
-      line('旧内容状态', beforeState),
+      line('操作', mode === 'append' ? '追加到现有' : '替换全部'),
+      line('合并', summary),
+      line('key 数量', finalKeys.length + ' 把'),
+      line('模型', merged.model + '（目录 ' + merged.models.length + ' 项，未改动）'),
+      line('新密文', cipherText.length + ' 字符'),
+      line('旧内容', remote.contentLength + ' 字符（' + remote.note + '）'),
       '',
       '<span class="k">软件侧：启动时后台拉取 → 解密 → 写本机缓存（24 小时内不重复拉）。</span>'
     ]);
   } catch (ex) {
     status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
   } finally {
-    btn.disabled = false;
-    testBtn.disabled = false;
+    setPushBusy(false);
   }
 }
 
 async function onTest() {
-  const btn = document.getElementById('btnPush');
-  const testBtn = document.getElementById('btnTest');
-  btn.disabled = true;
-  testBtn.disabled = true;
+  setPushBusy(true);
 
   try {
     // ① 固定 iv 的测试向量：必须和 Python / C# 算出来一模一样
@@ -668,8 +839,7 @@ async function onTest() {
     status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
     return false;
   } finally {
-    btn.disabled = false;
-    testBtn.disabled = false;
+    setPushBusy(false);
   }
 }
 
@@ -990,7 +1160,8 @@ function refreshKeyCount() {
   }
 }
 
-document.getElementById('btnPush').addEventListener('click', onPush);
+document.getElementById('btnAppend').addEventListener('click', () => { onPush('append'); });
+document.getElementById('btnReplace').addEventListener('click', () => { onPush('replace'); });
 document.getElementById('btnTest').addEventListener('click', onTest);
 document.getElementById('selfTest').addEventListener('click', async () => {
   const r = await window.__selfTest();
@@ -1042,7 +1213,7 @@ refreshKeyCount();
       line('向量', r.vector),
       line('参考', r.expected),
       '',
-      '<span class="k">填好 key 和 Token 后点「加密并推送」。</span>'
+      '<span class="k">填好 key 和 Token 后点「追加到现有」（只新增，不会删旧的）。</span>'
     ]);
   } catch (ex) {
     status('err', ['<span class="r">自检异常：' + esc(ex.message) + '</span>']);
