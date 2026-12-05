@@ -430,6 +430,11 @@ public sealed class AiChatService : IAiChatService
         var errors = new List<string>();
         var keyCount = _credentials.Keys.Count;
 
+        // 统计「配额类失败」占多少次，用来在最后判断：整次失败到底是不是配额造成的。
+        // 不能只看最后一条 —— 前面配额、后面网络错误的话，结论应该是「不是配额」。
+        var quotaFailures = 0;
+        var totalFailures = 0;
+
         for (var keyOffset = 0; keyOffset < keyCount; keyOffset++)
         {
             var index = (_activeKeyIndex + keyOffset) % keyCount;
@@ -470,26 +475,18 @@ public sealed class AiChatService : IAiChatService
 
                 errors.Add($"{label} 第{attempt + 1}次: {outcome.Error}");
 
-                // 限流/繁忙 → 同一把 key 退避重试；鉴权/余额 → 立刻换 key
-                //
-                // 但「配额用尽」不要重试：这个平台按模型分配配额，配额是真没了，
-                // 等 3 秒 8 秒都没用 —— 只有换模型才有救。原来 6 把 key × 3 次 ≈ 34 秒，
-                // 砍掉之后几秒就能换到能用的模型。
-                // 配额是「账号 + 模型」级别的：换成别的 key 照样 429，
-                // 试 6 把 key 只会白烧 5 次请求。直接放弃这个模型，让上层换模型。
+                totalFailures++;
+
+                // 「配额用尽」：同一把 key 重试没意义（等几秒额度也不会回来），
+                // 但**必须换下一把 key 试** —— 多把 key 分属不同账号时，配额是各自独立的。
+                // 原来这里是直接 return null，等于第一把 key 报配额就放弃后面所有 key，
+                // 用户明明有 7 把可用 key 也会被判定成「全部配额用尽」。
                 if (outcome.RateLimited && IsQuotaExhausted(outcome.Error))
                 {
-                    // 记一笔「这次失败是配额原因」，上层据此告诉用户「换模型」而不是「检查网络」
-                    _lastQuotaExhausted = true;
-                    stream?.Report(new AiStreamUpdate(null, null, $"{label} 配额用尽…"));
-                    return null;
-                }
-
-                // 只要出现过「非配额」类失败（网络、鉴权、超时），就不能再把整次失败
-                // 归因为配额 —— 否则用户会被误导去换模型，换了也没用。
-                if (!outcome.RateLimited || !IsQuotaExhausted(outcome.Error))
-                {
-                    _lastQuotaExhausted = false;
+                    quotaFailures++;
+                    stream?.Report(new AiStreamUpdate(null, null, $"{label} 配额用尽，换下一把 key…"));
+                    switchKey = true;
+                    break;
                 }
 
                 if (!outcome.Retryable || attempt == maxAttemptsPerKey - 1)
@@ -508,6 +505,10 @@ public sealed class AiChatService : IAiChatService
                 await Task.Delay(wait, ct).ConfigureAwait(false);
             }
         }
+
+        // 全部 key 都试过了还不行 → 只有「每一次都是配额问题」才算配额用尽。
+        // 混着网络错误 / 鉴权失败时不能说配额 —— 那样会把用户引去换模型，换了也没用。
+        _lastQuotaExhausted = totalFailures > 0 && quotaFailures == totalFailures;
 
         // 全部 key 都失败 → 记下原因，返回 null 让上层换模型
         _lastErrorSummary = errors.Count > 0
