@@ -80,6 +80,17 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     [ObservableProperty]
     private bool _useAiCleanup = true;
 
+    /// <summary>
+    /// 强制整份走 OCR。
+    /// <para>
+    /// 用于「混合型 PDF」：大部分页有文字层、少数页是扫描图。这种情况检测不会判成扫描件，
+    /// pdf2docx 只能把那几页转成图片；勾上这个开关就让整份重新识别，保证全部可编辑。
+    /// 代价是有文字的页也要重 OCR，精度和速度都不如原生文字层。
+    /// </para>
+    /// </summary>
+    [ObservableProperty]
+    private bool _forceOcr;
+
     /// <summary>转换过程日志（用户能看懂的那种）。</summary>
     public ObservableCollection<string> Logs { get; } = new();
 
@@ -297,13 +308,19 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             // 有文字层的 PDF 检测完直接走老流程，行为不变。
             var scan = await TryDetectScannedAsync(progress).ConfigureAwait(true);
 
-            if (scan is not null && scan.Value.Info.IsScanned)
-            {
-                var info = scan.Value.Info;
+            // 勾了「强制 OCR」就跳过 IsScanned 判断：整份重新识别。
+            // 拿不到 Python 时 scan 为 null，这时无论勾没勾都只能走 pdf2docx。
+            var useOcr = scan is not null && (ForceOcr || scan.Value.Info.IsScanned);
 
-                AppendLog($"检测到扫描件（{info.Pages} 页里有 {info.EmptyPages} 页没有文字层），"
-                          + "将使用 OCR 识别文字（每页约 2~5 秒）…");
-                StatusText = "检测到扫描件，正在 OCR 识别文字…";
+            if (useOcr)
+            {
+                var info = scan!.Value.Info;
+
+                AppendLog(ForceOcr && !info.IsScanned
+                    ? $"已勾选「强制 OCR」，整份 {info.Pages} 页重新识别文字（每页约 5~10 秒）…"
+                    : $"检测到扫描件（{info.Pages} 页里有 {info.EmptyPages} 页没有文字层），"
+                      + "将使用 OCR 识别文字（每页约 2~5 秒）…");
+                StatusText = ForceOcr ? "正在 OCR 识别文字…" : "检测到扫描件，正在 OCR 识别文字…";
 
                 var ocr = await _service
                     .ConvertScannedAsync(PdfPath, target, scan.Value.Python, progress)
@@ -330,6 +347,16 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
                 SaveLastExportDirectory();
                 return;
+            }
+
+            // 混合型 PDF：有空页但不到一半，检测不会判成扫描件，走 pdf2docx 后那几页只能是图片。
+            // 这里把具体页数说清楚，并告诉用户有「强制 OCR」这个后路。
+            if (scan is not null && scan.Value.Info.EmptyPages > 0)
+            {
+                var info = scan.Value.Info;
+                AppendLog($"⚠ 这份 PDF 共 {info.Pages} 页，其中 {info.EmptyPages} 页没有文字层，"
+                          + "转换后这些页会是图片（其余页正常提取文字）。");
+                AppendLog("  如需这几页也可编辑，勾选「强制 OCR」后重新转换。");
             }
 
             var result = await _service.ConvertAsync(PdfPath, target, progress).ConfigureAwait(true);
