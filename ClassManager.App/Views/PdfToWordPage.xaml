@@ -127,6 +127,15 @@
                                    IsEnabled="{Binding CanStart}"
                                    Command="{Binding ConvertCommand}" />
 
+                        <!-- 转换中可以随时中止：首次转换要先装转换引擎/Python，
+                             没网时会在后台一直重试，没有这个按钮用户就关不掉 -->
+                        <ui:Button Content="停止"
+                                   HorizontalAlignment="Stretch"
+                                   Margin="0,8,0,0"
+                                   IsEnabled="{Binding CanStop}"
+                                   Command="{Binding StopCommand}"
+                                   ToolTip="中止当前转换（正在进行中的下载/识别也会一起停下）" />
+
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <ui:Button Content="打开结果"
                                        IsEnabled="{Binding HasResult}"

@@ -20,6 +20,16 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 {
     private readonly PdfToWordService _service = new();
 
+    /// <summary>
+    /// 当前这一轮转换的取消源（点「停止」时 Cancel）。
+    /// <para>
+    /// 为什么必须有：Python 缺失时 <see cref="PythonBootstrap"/> 会**无限重试**下载
+    /// （不再试一轮就放弃），没有这个 token，离线机器上用户只能干等到装上为止、
+    /// 关都关不掉。转换开始时新建，结束时 Dispose。
+    /// </para>
+    /// </summary>
+    private CancellationTokenSource? _cts;
+
     public PdfToWordViewModel()
     {
         var last = AppServices.Settings.Current.LastExportDirectory;
@@ -96,11 +106,15 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
     public bool CanStart => !IsBusy && !string.IsNullOrWhiteSpace(PdfPath) && File.Exists(PdfPath);
 
+    /// <summary>转换进行中才能点「停止」。</summary>
+    public bool CanStop => IsBusy;
+
     public bool HasResult => !string.IsNullOrWhiteSpace(OutputFileText);
 
     partial void OnIsBusyChanged(bool value)
     {
         OnPropertyChanged(nameof(CanStart));
+        OnPropertyChanged(nameof(CanStop));
         OnPropertyChanged(nameof(HasResult));
     }
 
@@ -274,6 +288,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
         OutputFileText = string.Empty;
         Logs.Clear();
 
+        // 每一轮转换一个独立的取消源：上一轮残留的先收掉，避免旧 token 影响这一轮
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
         var target = Path.Combine(
             OutputDirectory,
             Path.GetFileNameWithoutExtension(PdfPath) + ".docx");
@@ -288,7 +307,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
         {
             // 勾了高质量且引擎就绪 → 走 MinerU（表格/公式/多栏还原明显更好）
             var usedHighQuality = UseHighQuality && IsMineruReady
-                                  && await TryConvertWithMineruAsync(target, progress).ConfigureAwait(true);
+                                  && await TryConvertWithMineruAsync(target, progress, ct).ConfigureAwait(true);
 
             if (usedHighQuality)
             {
@@ -298,7 +317,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
                 if (UseAiCleanup)
                 {
-                    await CleanupWithAiAsync(PdfPath, target).ConfigureAwait(true);
+                    await CleanupWithAiAsync(PdfPath, target, null, ct).ConfigureAwait(true);
                 }
 
                 return;
@@ -306,7 +325,9 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
             // 只有图像、没有文字层的 PDF，pdf2docx 只能转出一堆图片 —— 这时改用 OCR。
             // 有文字层的 PDF 检测完直接走老流程，行为不变。
-            var scan = await TryDetectScannedAsync(progress).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+
+            var scan = await TryDetectScannedAsync(progress, ct).ConfigureAwait(true);
 
             // 勾了「强制 OCR」就跳过 IsScanned 判断：整份重新识别。
             // 拿不到 Python 时 scan 为 null，这时无论勾没勾都只能走 pdf2docx。
@@ -323,8 +344,10 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 StatusText = ForceOcr ? "正在 OCR 识别文字…" : "检测到扫描件，正在 OCR 识别文字…";
 
                 var ocr = await _service
-                    .ConvertScannedAsync(PdfPath, target, scan.Value.Python, progress)
+                    .ConvertScannedAsync(PdfPath, target, scan.Value.Python, progress, ct)
                     .ConfigureAwait(true);
+
+                ct.ThrowIfCancellationRequested();
 
                 if (!ocr.Ok)
                 {
@@ -342,7 +365,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 if (UseAiCleanup)
                 {
                     var baseline = AiDocumentReader.Read(OutputFileText).Text;
-                    await CleanupWithAiAsync(PdfPath, OutputFileText, baseline).ConfigureAwait(true);
+                    await CleanupWithAiAsync(PdfPath, OutputFileText, baseline, ct).ConfigureAwait(true);
                 }
 
                 SaveLastExportDirectory();
@@ -359,7 +382,9 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 AppendLog("  如需这几页也可编辑，勾选「强制 OCR」后重新转换。");
             }
 
-            var result = await _service.ConvertAsync(PdfPath, target, progress).ConfigureAwait(true);
+            var result = await _service.ConvertAsync(PdfPath, target, progress, ct).ConfigureAwait(true);
+
+            ct.ThrowIfCancellationRequested();
 
             if (!result.Ok)
             {
@@ -381,10 +406,16 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             // ③ AI 整理段落结构（默认开）
             if (UseAiCleanup)
             {
-                await CleanupWithAiAsync(PdfPath, produced).ConfigureAwait(true);
+                await CleanupWithAiAsync(PdfPath, produced, null, ct).ConfigureAwait(true);
             }
 
             SaveLastExportDirectory();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 用户点了「停止」：这是正常操作，不是错误，别再弹红字吓人
+            StatusText = "已停止转换";
+            AppendLog("⏹ 已按「停止」中止本次转换。");
         }
         catch (Exception ex)
         {
@@ -394,7 +425,34 @@ public sealed partial class PdfToWordViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+
+            // 收掉这一轮的取消源；此时 Stop 里的 Cancel 已经不会再被触发
+            _cts?.Dispose();
+            _cts = null;
         }
+    }
+
+    /// <summary>
+    /// 中止当前转换。
+    /// <para>
+    /// 最关键的是能在「无限重试下载 Python」阶段停下：那个循环只听 CancellationToken，
+    /// 没有这条链路用户就只能等到装上为止。
+    /// </para>
+    /// </summary>
+    [RelayCommand]
+    private void Stop()
+    {
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 转换刚好已收尾，忽略
+        }
+
+        StatusText = "正在停止…";
+        AppendLog("⏹ 已请求停止，正在中止…");
     }
 
     [RelayCommand]
@@ -438,7 +496,10 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     /// <summary>
     /// 用 MinerU 解析并写成 docx。失败返回 false（调用方自动回退到 pdf2docx）。
     /// </summary>
-    private async Task<bool> TryConvertWithMineruAsync(string target, IProgress<string> progress)
+    private async Task<bool> TryConvertWithMineruAsync(
+        string target,
+        IProgress<string> progress,
+        CancellationToken ct)
     {
         var tempDir = Path.Combine(
             Path.GetTempPath(),
@@ -449,7 +510,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             AppendLog("使用高质量模式（MinerU）解析…");
 
             var markdown = await AppServices.Mineru
-                .ConvertToMarkdownAsync(PdfPath, tempDir, progress)
+                .ConvertToMarkdownAsync(PdfPath, tempDir, progress, ct)
                 .ConfigureAwait(true);
 
             if (string.IsNullOrWhiteSpace(markdown))
@@ -461,7 +522,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             AppendLog($"MinerU 解析完成（{markdown.Length} 字），正在生成 Word…");
 
             var engineReady = await AppServices.Exam2Ppt
-                .EnsureEngineAsync(null, CancellationToken.None)
+                .EnsureEngineAsync(null, ct)
                 .ConfigureAwait(true);
 
             if (!engineReady)
@@ -471,7 +532,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             }
 
             await OfficeWriter
-                .WriteDocxAsync(AppServices.Exam2Ppt.EngineRoot, markdown, target, CancellationToken.None)
+                .WriteDocxAsync(AppServices.Exam2Ppt.EngineRoot, markdown, target, ct)
                 .ConfigureAwait(true);
 
             if (!File.Exists(target))
@@ -481,6 +542,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             }
 
             return true;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 用户点了「停止」：别被下面那个"改用常规转换"吞掉，直接往上抛
+            throw;
         }
         catch (Exception ex)
         {
@@ -511,13 +577,18 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     /// </para>
     /// </summary>
     private async Task<(PdfToWordService.TextLayerInfo Info, string Python)?> TryDetectScannedAsync(
-        IProgress<string> progress)
+        IProgress<string> progress,
+        CancellationToken ct)
     {
         try
         {
             var python = await PythonBootstrap
-                .EnsureAsync(new Progress<string>(s => progress.Report(s)), CancellationToken.None)
+                .EnsureAsync(new Progress<string>(s => progress.Report(s)), ct)
                 .ConfigureAwait(true);
+
+            // EnsureAsync 内部把「取消」翻译成了 Ok=false 的失败结果（而不是抛异常），
+            // 不在这里主动抛一下，用户点「停止」后会被当成"没准备好，按原方式转换"继续跑。
+            ct.ThrowIfCancellationRequested();
 
             if (!python.Ok || python.PythonPath is null)
             {
@@ -526,7 +597,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             }
 
             var info = await _service
-                .DetectTextLayerAsync(PdfPath, python.PythonPath, progress, CancellationToken.None)
+                .DetectTextLayerAsync(PdfPath, python.PythonPath, progress, ct)
                 .ConfigureAwait(true);
 
             if (!info.Ok || info.Pages == 0)
@@ -541,6 +612,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             }
 
             return (info, python.PythonPath);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 用户点了「停止」：别降级成"按原方式转换"继续跑，直接往上抛
+            throw;
         }
         catch (Exception ex)
         {
@@ -577,7 +653,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     /// <param name="baseline">
     /// 校对基准原文。扫描件没有文字层，传 OCR 识别出的正文；传 null 则从 PDF 文字层提取。
     /// </param>
-    private async Task CleanupWithAiAsync(string pdfPath, string docxPath, string? baseline = null)
+    private async Task CleanupWithAiAsync(
+        string pdfPath,
+        string docxPath,
+        string? baseline,
+        CancellationToken ct)
     {
         try
         {
@@ -594,8 +674,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             else
             {
                 // 1) 需要能跑 PyMuPDF 的 Python
-                var python = await PythonBootstrap.EnsureAsync(null, CancellationToken.None)
+                var python = await PythonBootstrap.EnsureAsync(null, ct)
                     .ConfigureAwait(true);
+
+                // 同上：EnsureAsync 把取消翻译成 Ok=false，这里要还原成真正的取消
+                ct.ThrowIfCancellationRequested();
 
                 if (!python.Ok || python.PythonPath is null)
                 {
@@ -606,8 +689,10 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 // 2) 提取原 PDF 的纯文本
                 AppendLog("正在提取原 PDF 文本…");
                 original = await _service
-                    .ExtractPdfTextAsync(pdfPath, python.PythonPath, CancellationToken.None)
+                    .ExtractPdfTextAsync(pdfPath, python.PythonPath, ct)
                     .ConfigureAwait(true);
+
+                ct.ThrowIfCancellationRequested();
 
                 if (string.IsNullOrWhiteSpace(original))
                 {
@@ -649,8 +734,10 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             };
 
             var reply = await AppServices.Ai
-                .CompleteAsync(history, Array.Empty<AiToolSpec>(), null, CancellationToken.None)
+                .CompleteAsync(history, Array.Empty<AiToolSpec>(), null, ct)
                 .ConfigureAwait(true);
+
+            ct.ThrowIfCancellationRequested();
 
             if (!reply.Ok || string.IsNullOrWhiteSpace(reply.Content))
             {
@@ -667,7 +754,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
             // 5) 写回（另存，不覆盖原稿）
             var engineReady = await AppServices.Exam2Ppt
-                .EnsureEngineAsync(null, CancellationToken.None)
+                .EnsureEngineAsync(null, ct)
                 .ConfigureAwait(true);
 
             if (!engineReady)
@@ -681,7 +768,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
                 Path.GetFileNameWithoutExtension(docxPath) + "_AI校对.docx");
 
             var write = await OfficeWriter
-                .WriteDocxAsync(AppServices.Exam2Ppt.EngineRoot, reply.Content, cleanedPath, CancellationToken.None)
+                .WriteDocxAsync(AppServices.Exam2Ppt.EngineRoot, reply.Content, cleanedPath, ct)
                 .ConfigureAwait(true);
 
             if (File.Exists(cleanedPath))
@@ -695,6 +782,11 @@ public sealed partial class PdfToWordViewModel : ObservableObject
             {
                 AppendLog("✗ 写文档失败：" + write);
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 用户点了「停止」：正常中止，往上抛给 ConvertAsync 统一收尾
+            throw;
         }
         catch (Exception ex)
         {

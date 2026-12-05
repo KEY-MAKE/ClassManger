@@ -33,7 +33,6 @@ public static class PythonBootstrap
     /// </summary>
     private static readonly string[] InstallerUrls =
     {
-        "https://mirrors.aliyun.invalid/python-release/windows/python-3.12.10-amd64.exe",
         "https://mirrors.aliyun.com/python-release/windows/python-3.12.10-amd64.exe",
         "https://mirrors.ustc.edu.cn/python/3.12.10/python-3.12.10-amd64.exe",
         "https://mirrors.tuna.tsinghua.edu.cn/python/3.12.10/python-3.12.10-amd64.exe",

@@ -194,7 +194,11 @@ public sealed class AiChatService : IAiChatService
         _http = new HttpClient(handler)
         {
             BaseAddress = new Uri(_credentials.BaseUrl.TrimEnd('/') + "/"),
-            Timeout = TimeSpan.FromMinutes(10),
+
+            // 60 分钟：这是**防止连接永久挂死**的兜底，不是任务时长限制。
+            // 用户明确要求不设任务时限，长思考/推理型模型单次应答十几二十分钟很正常；
+            // 但 HttpClient 必须有个上限，否则网络半断时连接会一直挂着不返回。
+            Timeout = TimeSpan.FromMinutes(60),
         };
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
     }
