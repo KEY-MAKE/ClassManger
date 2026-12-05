@@ -359,6 +359,7 @@ public sealed class PdfToWordService
 
     private const string ExtractScript = """
 import sys
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 try:
     import pymupdf
 except ImportError:
@@ -486,6 +487,14 @@ print('EXTRACT_OK')
         CancellationToken ct)
     {
         var startInfo = NewPythonStartInfo(python);
+
+        // 关键：Python 的 stdout 默认跟随系统编码（中文 Windows 是 GBK）。
+        // PDF 里常有 GBK 编不了的字符（数学符号 ∁ U+2201、生僻字等），
+        // print() 一遇到就抛 UnicodeEncodeError，整段提取直接失败。
+        // 这里强制 UTF-8，和 StandardOutputEncoding 对上。
+        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
+        startInfo.Environment["PYTHONUTF8"] = "1";
+
         startInfo.ArgumentList.Add("-c");
         startInfo.ArgumentList.Add(code);
 

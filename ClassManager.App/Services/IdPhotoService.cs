@@ -901,6 +901,11 @@ public sealed class IdPhotoService : IIdPhotoService
         CancellationToken ct)
     {
         var startInfo = NewPythonStartInfo(python);
+
+        // 同 PdfToWordService：避免 GBK 编码不了生僻字/符号时 print 崩掉
+        startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
+        startInfo.Environment["PYTHONUTF8"] = "1";
+
         startInfo.ArgumentList.Add("-c");
         startInfo.ArgumentList.Add(code);
 
