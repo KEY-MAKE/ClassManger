@@ -40,7 +40,7 @@
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0" />
 
-                        <TextBlock Text="扫描件（只有图片、没有文字层）会自动改用 OCR 识别，转出来的仍是可编辑文字；每页约 2~5 秒。"
+                        <TextBlock Text="扫描件（只有图片、没有文字层）会自动改用 OCR 识别，转出来的仍是可编辑文字；每页约 5~10 秒。"
                                    Style="{StaticResource CaptionTextStyle}"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap"
