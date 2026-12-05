@@ -325,32 +325,55 @@ public sealed class PdfToWordService
     }
 
     /// <summary>
-    /// 用 PyMuPDF 把 PDF 的纯文本按页提取出来。
-    /// <para>
-    /// 用途：给 AI 当「原件」基准 —— 转换后的 Word 丢了什么字、乱码在哪，
-    /// 都得拿原 PDF 的文字来对。PDF 自带文本层时不走 OCR，快且准。
-    /// </para>
+    /// 提取 PDF 的文字层。返回空字符串表示提取失败，原因见 <see cref="LastExtractError"/>。
     /// </summary>
     public async Task<string> ExtractPdfTextAsync(
         string pdfPath,
         string pythonExe,
         CancellationToken ct = default)
     {
-        var script =
-            "import pymupdf\n" +
-            $"doc = pymupdf.open({ToPyLiteral(pdfPath)})\n" +
-            "try:\n" +
-            "    for i, page in enumerate(doc, 1):\n" +
-            "        print(f'=== 第 {i} 页 ===')\n" +
-            "        print(page.get_text('text'))\n" +
-            "finally:\n" +
-            "    doc.close()\n";
+        // 模块名必须兼容：新版叫 pymupdf，老版只有 fitz。
+        // 原来这里只写 import pymupdf，在装着老版 PyMuPDF 的机器上会 ImportError，
+        // 上层拿到空字符串就误判成「扫描件没有文本层」。
+        // 而检测方法因为写了 fallback 是好的 —— 于是出现
+        // 「检测到 3387 字，提取却说没有文字层」这种自相矛盾的日志。
+        var script = ExtractScript.Replace("__PDF__", ToPyLiteral(pdfPath));
 
         var run = await RunPythonAsync(pythonExe, script, TimeSpan.FromMinutes(5), ct)
             .ConfigureAwait(false);
 
-        return run.Ok ? run.Output : string.Empty;
+        if (!run.Ok || !run.Output.Contains("EXTRACT_OK", StringComparison.Ordinal))
+        {
+            // 不吞错误：上层能拿到真实原因，而不是笼统的「没有文本层」
+            var detail = string.IsNullOrWhiteSpace(run.Error) ? run.Output : run.Error;
+            LastExtractError = Summarize(detail);
+            return string.Empty;
+        }
+
+        LastExtractError = null;
+        return run.Output;
     }
+
+    /// <summary>最近一次 PDF 文本提取失败的原因（成功为 null）。</summary>
+    public string? LastExtractError { get; private set; }
+
+    private const string ExtractScript = """
+import sys
+try:
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
+
+doc = pymupdf.open(__PDF__)
+try:
+    for i, page in enumerate(doc, 1):
+        print('=== 第 %d 页 ===' % i)
+        print(page.get_text('text'))
+finally:
+    doc.close()
+
+print('EXTRACT_OK')
+""";
 
     /// <summary>
     /// 检查模块是否已安装；没装就装。

@@ -584,8 +584,20 @@ public sealed partial class PdfToWordViewModel : ObservableObject
 
                 if (string.IsNullOrWhiteSpace(original))
                 {
-                    AppendLog("✗ 提取不到 PDF 文本（可能是扫描件，没有文本层），跳过 AI 校对");
-                    StatusText = "扫描件无法校对（没有文本层）";
+                    // 区分「真的是扫描件」和「提取失败」：两者的处理完全不同，
+                    // 原来一律报「没有文本层」，把模块缺失之类的错误也盖成了扫描件。
+                    var reason = _service.LastExtractError;
+
+                    if (string.IsNullOrWhiteSpace(reason))
+                    {
+                        AppendLog("✗ 提取不到 PDF 文本（可能是扫描件，没有文本层），跳过 AI 校对");
+                        StatusText = "扫描件无法校对（没有文本层）";
+                    }
+                    else
+                    {
+                        AppendLog("✗ 提取 PDF 文本失败：" + reason);
+                        StatusText = "提取原文失败，跳过 AI 校对（" + reason + "）";
+                    }
                     return;
                 }
 
