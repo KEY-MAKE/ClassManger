@@ -47,6 +47,15 @@ public static class PythonBootstrap
     /// <summary>安装超时。</summary>
     private static readonly TimeSpan InstallTimeout = TimeSpan.FromMinutes(8);
 
+    /// <summary>
+    /// 一轮镜像全部失败后，等多久再开下一轮（退避，别疯狂打镜像站）。
+    /// <para>整体下载**没有**总时长上限：没 Python 就一直试，只有用户取消/程序退出才停。</para>
+    /// </summary>
+    private static readonly TimeSpan RetryBackoff = TimeSpan.FromSeconds(8);
+
+    /// <summary><see cref="DownloadInstallerAsync"/> 保留的失败明细条数上限（跑几天也不会把内存撑爆）。</summary>
+    private const int MaxAttemptRecords = 50;
+
     /// <summary>内置运行时压缩副本的资源名后缀（真实名带 RootNamespace 前缀，用后缀匹配更稳）。</summary>
     private const string BundledResourceSuffix = "python.runtime.zip";
 
@@ -255,7 +264,16 @@ public static class PythonBootstrap
         }
     }
 
-    /// <summary>下载安装包到临时目录，逐个镜像试，并把每个镜像的结果记下来。</summary>
+    /// <summary>
+    /// 下载安装包到临时目录。**一直下到成功为止**：每一轮把所有镜像逐个试一遍，
+    /// 全失败就等几秒再开下一轮，只有 <paramref name="ct"/> 被取消才退出。
+    /// <para>
+    /// 单次 HTTP 请求仍受 <see cref="DownloadTimeout"/>（10 分钟）约束 ——
+    /// 防止某个镜像把连接吊在半路永远不返回；但**整体重试次数不设上限**。
+    /// 没网/镜像全挂时用户会看到"第 N 轮重试"，而不是几秒钟后就报失败。
+    /// </para>
+    /// <para>整个方法在后台线程跑（调用方 await），不阻塞 UI。</para>
+    /// </summary>
     private static async Task<(string Path, List<string> Attempts)> DownloadInstallerAsync(
         IProgress<string>? progress,
         CancellationToken ct)
@@ -271,51 +289,86 @@ public static class PythonBootstrap
 
         using var client = new HttpClient { Timeout = DownloadTimeout };
 
+        // 只当诊断日志用：每轮压成一行，超过上限就丢掉最老的，跑再久也不会撑爆内存
         var attempts = new List<string>();
+        var round = 0;
 
-        foreach (var url in InstallerUrls)
+        while (true)
         {
             ct.ThrowIfCancellationRequested();
+            round++;
 
-            var host = SafeHost(url);
-
-            try
+            if (round > 1)
             {
-                using var response = await client
-                    .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
-                    .ConfigureAwait(false);
+                progress?.Report($"第 {round} 轮重试下载（上次全部镜像都失败）…");
+            }
 
-                response.EnsureSuccessStatusCode();
+            var roundFailures = new List<string>();
 
-                await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await using var destination = File.Create(target);
+            foreach (var url in InstallerUrls)
+            {
+                ct.ThrowIfCancellationRequested();
 
-                await source.CopyToAsync(destination, ct).ConfigureAwait(false);
+                var host = SafeHost(url);
 
-                var size = new FileInfo(target).Length;
+                progress?.Report($"第 {round} 轮，正在试 {host}…");
 
-                if (size < 20 * 1024 * 1024)
+                try
                 {
-                    throw new InvalidOperationException($"下载到的文件太小（{size} 字节），可能不是安装包");
+                    using var response = await client
+                        .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct)
+                        .ConfigureAwait(false);
+
+                    response.EnsureSuccessStatusCode();
+
+                    await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    await using var destination = File.Create(target);
+
+                    await source.CopyToAsync(destination, ct).ConfigureAwait(false);
+
+                    var size = new FileInfo(target).Length;
+
+                    if (size < 20 * 1024 * 1024)
+                    {
+                        throw new InvalidOperationException($"下载到的文件太小（{size} 字节），可能不是安装包");
+                    }
+
+                    attempts.Add($"{host}: 成功（{size / 1024 / 1024}MB）");
+
+                    return (target, attempts);
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // 只有"用户取消/程序退出"才真退出
+                    TryDelete(target);
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // 注意：HttpClient 自己那 10 分钟超时也抛 TaskCanceledException（是
+                    // OperationCanceledException 的子类），ct 没取消就说明只是这一个镜像超时，
+                    // 记下来换下一个，绝不能当成用户取消把整轮作废。
+                    TryDelete(target);
+                    roundFailures.Add($"{host}: {Describe(ex)}");
+                }
+            }
 
-                attempts.Add($"{host}: 成功（{size / 1024 / 1024}MB）");
+            // 这一轮全挂：记账、提示、退避，然后继续下一轮（不抛异常）
+            attempts.Add(
+                $"第 {round} 轮全部失败（{roundFailures.Count}/{InstallerUrls.Length}）："
+                + string.Join("；", roundFailures));
 
-                return (target, attempts);
-            }
-            catch (OperationCanceledException)
+            if (attempts.Count > MaxAttemptRecords)
             {
-                TryDelete(target);
-                throw;
+                attempts.RemoveAt(0);
             }
-            catch (Exception ex)
-            {
-                TryDelete(target);
-                attempts.Add($"{host}: {Describe(ex)}");
-            }
+
+            progress?.Report(
+                $"第 {round} 轮 {InstallerUrls.Length} 个镜像全部失败，"
+                + $"{RetryBackoff.TotalSeconds:0} 秒后自动重试（点「停止」可取消）…");
+
+            await Task.Delay(RetryBackoff, ct).ConfigureAwait(false);
         }
-
-        throw new InvalidOperationException("所有镜像都下载失败：\n" + string.Join("\n", attempts));
     }
 
     private static string SafeHost(string url)

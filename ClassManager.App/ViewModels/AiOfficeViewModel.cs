@@ -1104,31 +1104,17 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             var continuations = 0;
             var round = 0;
 
-            // 一次任务的硬预算：不管模型怎么绕，最多调这么多次、跑这么久。
+            // 一次任务的硬预算：不管模型怎么绕，最多调这么多次。
             // 没有这层兜底时，工具反复失败会一直续跑，用户以为"没在用"其实在后台烧 token。
-            var taskStartedAt = DateTime.UtcNow;
+            // 只按**次数**兜底，不按时长 —— 长任务（大表格、逐页 OCR、批量转换）本来就慢，
+            // 不该被时间掐断；用户随时可以自己点「停止」。
             var apiCalls = 0;
 
             const int MaxApiCallsPerTask = 20;
-            var maxTaskDuration = TimeSpan.FromMinutes(6);
 
             while (round < MaxToolRounds)
             {
-                // ① 时长上限
-                if (DateTime.UtcNow - taskStartedAt > maxTaskDuration)
-                {
-                    StatusText = "本次任务已超过 6 分钟，已停止";
-                    Messages.Add(new ChatItem
-                    {
-                        Role = "tool",
-                        Content = "（本次任务运行超过 6 分钟，已自动停止以控制消耗。需要的话说「继续」。）",
-                    });
-
-                    finishedNormally = true;
-                    break;
-                }
-
-                // ② 请求次数上限
+                // 请求次数上限
                 if (apiCalls >= MaxApiCallsPerTask)
                 {
                     StatusText = "本次任务请求次数已达上限";
