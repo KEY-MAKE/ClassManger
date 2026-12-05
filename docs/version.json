@@ -1,14 +1,14 @@
 {
-  "version": "0.61",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
-  "size": 83162559,
-  "sha256": "5941e8994f5d65deca728a77110a4ddc0f75ec78b37c4a2922c4dc66806d7203",
-  "notes": "0.61：评讲课件模板恢复文理双选；凭据控制台改米色复古主题；AI 凭据支持远程热更新",
+  "version": "0.62",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.62/ClassManager.App.exe",
+  "size": 83165119,
+  "sha256": "5b817eb1cf30b24bbfc80354d4e19921082579e29ceeabc56e0fdea02d0df053",
+  "notes": "release: 0.62 — AI 上下文自动压缩 + 会话文件写入竞态修复",
   "publishedAt": "2026-11-29",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.61/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.62/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.62/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.62/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
