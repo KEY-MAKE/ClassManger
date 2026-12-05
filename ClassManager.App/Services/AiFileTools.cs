@@ -700,7 +700,11 @@ public sealed class AiFileTools
             return "code 不能为空。";
         }
 
-        // ① 先试内置的（课件引擎里那份嵌入式 Python，能跑标准库 + python-docx）
+        // ① 程序自带的完整 Python（exe 同级 python\runtime，带 pip）—— 离线可用。
+        //    目录不在时（单文件 exe 被单独拷走/升级）先从内嵌副本解压出来。
+        PythonBootstrap.EnsureBundledRuntime();
+
+        // ② 还是没有 → 课件引擎那份嵌入式 Python（能跑标准库 + python-docx）
         if (ToolInstaller.FindPython() is null)
         {
             var engine = AppServices.Exam2Ppt;
@@ -714,14 +718,14 @@ public sealed class AiFileTools
             }
         }
 
-        // ② 连内置的都没有 → 自动装一份完整 Python（带 pip），一次投入永久可用
+        // ③ 最后兜底 → 自动装一份完整 Python（带 pip），一次投入永久可用
         if (ToolInstaller.FindPython() is null)
         {
             var install = await PythonBootstrap.EnsureAsync(null, ct).ConfigureAwait(false);
 
             if (!install.Ok)
             {
-                return "运行 Python 失败：本机没有 Python 环境，自动安装也没成功。\n"
+                return "运行 Python 失败：内置 Python 运行时不可用，自动准备也失败了。\n"
                        + install.Message
                        + "\n请改用不依赖 Python 的方式完成任务。";
             }

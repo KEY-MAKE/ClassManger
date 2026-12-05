@@ -41,20 +41,30 @@ public sealed class ToolInstaller
     /// <summary>
     /// 可用的 Python 解释器。
     /// <para>
-    /// <b>优先用程序自带的嵌入式 Python</b>（课件引擎里那份）。
+    /// <b>优先用程序自带的完整 Python</b>（exe 同级的 <c>python\runtime</c>，带 pip）。
     /// 老师们的电脑通常没装 Python —— 只查 PATH 的话，AI 办公的
     /// <c>run_python</c> 在别人机器上直接不可用，而在开发机上一切正常。
     /// </para>
-    /// <para>其次才是系统 Python（带 pip，能装包）。</para>
+    /// <para>其次才是系统 Python / PATH / Store 版，最后才轮到课件引擎那份无 pip 的嵌入版。</para>
     /// </summary>
     public static string? FindPython()
     {
-        // 优先级（很重要）：
-        // 1) 完整安装版 —— 带 pip，能装 pdf2docx 这类第三方库
-        // 2) PATH 里的
-        // 3) Store 版 / py 启动器
-        // 4) 最后才用内置嵌入版 —— 它能跑标准库脚本，但**没有 pip**，
-        //    一旦把它排前面，就会出现「明明装好了完整版，程序却说 pip 不可用」。
+        // 优先级（2026-12 调整）：
+        // 1) 程序自带的完整版（<exe>\python\runtime）—— 带 pip，离线可用，
+        //    在安装目录里，不会被"清 C 盘"工具误删。必须排第一：
+        //    老版本把它排在最后是因为那份是课件引擎的裁剪包（无 pip），
+        //    现在自带的是完整版，pip 可用，先手用它才是对的。
+        // 2) %LOCALAPPDATA%\Programs\Python\Python3xx —— 系统装的完整版
+        // 3) PATH 里的
+        // 4) Store 版 / py 启动器
+        // 5) 课件引擎的嵌入式包（无 pip，只能跑标准库）
+        var bundledFull = FindBundledFullPython();
+
+        if (bundledFull is not null)
+        {
+            return bundledFull;
+        }
+
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         // 1) %LOCALAPPDATA%\Programs\Python\Python3xx\python.exe
@@ -119,6 +129,70 @@ public sealed class ToolInstaller
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// 内置 Python 运行时的候选根目录（<c>runtime\python.exe</c> 的上一层）。
+    /// <para>
+    /// 1) exe 同级的 <c>python</c>（publish 出来的正式位置，安装后也在安装目录里）；
+    /// 2) <c>%LOCALAPPDATA%\ClassManager\python</c>（exe 所在目录不可写时的解压兜底）。
+    /// </para>
+    /// </summary>
+    public static string[] BundledRuntimeRoots()
+    {
+        var roots = new List<string>(2);
+
+        try
+        {
+            roots.Add(Path.Combine(AppContext.BaseDirectory, "python"));
+        }
+        catch
+        {
+            // 忽略
+        }
+
+        try
+        {
+            roots.Add(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ClassManager",
+                "python"));
+        }
+        catch
+        {
+            // 忽略
+        }
+
+        return roots.ToArray();
+    }
+
+    /// <summary>
+    /// 找程序**自带的完整 Python**（带 pip 的 embeddable 包，exe 同级 <c>python\runtime\python.exe</c>）。
+    /// <para>
+    /// 和 <see cref="FindBundledPython"/> 的区别：那份是课件引擎的裁剪包（没有 pip），
+    /// 这份是随程序发布、装了 pip 的完整运行时，装第三方库也用它。
+    /// </para>
+    /// </summary>
+    public static string? FindBundledFullPython()
+    {
+        try
+        {
+            foreach (var root in BundledRuntimeRoots())
+            {
+                var exe = Path.Combine(root, "runtime", "python.exe");
+
+                if (File.Exists(exe))
+                {
+                    return exe;
+                }
+            }
+        }
+        catch
+        {
+            // 忽略
+        }
+
+        return null;
     }
 
     /// <summary>

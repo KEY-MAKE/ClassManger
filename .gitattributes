@@ -1,0 +1,3 @@
+# 内置 Python 运行时：原样入库，别做换行转换（.py/.txt 被改写会让运行时不完整）
+ClassManager.App/Assets/python/** -text
+ClassManager.App/Assets/python/** linguist-vendored
