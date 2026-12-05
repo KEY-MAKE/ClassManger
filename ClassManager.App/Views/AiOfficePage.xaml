@@ -204,10 +204,94 @@
                                         </StackPanel>
                                     </Expander>
 
-                                    <Border Style="{StaticResource MessageBodyBorder}">
+                                    <Border Style="{StaticResource MessageBodyBorder}"
+                                            Visibility="{Binding IsArtifact, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
                                         <TextBlock Text="{Binding Content}"
                                                    Style="{StaticResource BodyTextStyle}"
                                                    TextWrapping="Wrap" />
+                                    </Border>
+
+                                    <!-- 产物卡：AI 生成的文件（docx/xlsx/pptx/文本），点一下直接打开，
+                                         不用再去工作区里翻。样式全部沿用现有资源，不自造配色。 -->
+                                    <Border MaxWidth="560"
+                                            HorizontalAlignment="Left"
+                                            Padding="12"
+                                            CornerRadius="10"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            Visibility="{Binding IsArtifact, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <ui:SymbolIcon Grid.Column="0"
+                                                           Symbol="Document24"
+                                                           FontSize="22"
+                                                           Margin="0,2,10,0"
+                                                           VerticalAlignment="Top"
+                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding ArtifactName}"
+                                                           Style="{StaticResource BodyTextStyle}"
+                                                           FontWeight="SemiBold"
+                                                           TextWrapping="Wrap"
+                                                           TextTrimming="CharacterEllipsis" />
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <TextBlock Text="{Binding ArtifactSizeText}"
+                                                               Style="{StaticResource CaptionTextStyle}"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Text=" · "
+                                                               Style="{StaticResource CaptionTextStyle}"
+                                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                    <TextBlock Text="{Binding ArtifactLocationText}"
+                                                               Style="{StaticResource CaptionTextStyle}"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding ArtifactPath}" />
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding ArtifactVerifyText}"
+                                                           Style="{StaticResource CaptionTextStyle}"
+                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                           Margin="0,2,0,0" />
+
+                                                <!-- 文件被移动/删除后的提示（ArtifactExists=false 时才出现） -->
+                                                <TextBlock Text="{Binding ArtifactMissingText}"
+                                                           Margin="0,2,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionTextStyle}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ArtifactExists}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+
+                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                    <ui:Button Content="打开"
+                                                               Icon="{ui:SymbolIcon Open24}"
+                                                               Appearance="Primary"
+                                                               Margin="0,0,8,0"
+                                                               IsEnabled="{Binding ArtifactExists}"
+                                                               Command="{Binding DataContext.OpenArtifactCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                               CommandParameter="{Binding}" />
+                                                    <ui:Button Content="打开所在文件夹"
+                                                               Icon="{ui:SymbolIcon FolderOpen24}"
+                                                               IsEnabled="{Binding ArtifactExists}"
+                                                               Command="{Binding DataContext.OpenArtifactFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                               CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </StackPanel>
                             </DataTemplate>

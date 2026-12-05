@@ -54,6 +54,8 @@ public class ViewModelCommandContractTests
     [InlineData(typeof(AiOfficeViewModel), "ChooseWorkspaceCommand")]
     [InlineData(typeof(AiOfficeViewModel), "DeleteConversationCommand")]
     [InlineData(typeof(AiOfficeViewModel), "NewConversationCommand")]
+    [InlineData(typeof(AiOfficeViewModel), "OpenArtifactCommand")]
+    [InlineData(typeof(AiOfficeViewModel), "OpenArtifactFolderCommand")]
     [InlineData(typeof(AiOfficeViewModel), "OpenWorkspaceCommand")]
     [InlineData(typeof(AiOfficeViewModel), "RemoveAttachmentCommand")]
     [InlineData(typeof(AiOfficeViewModel), "RenameConversationCommand")]

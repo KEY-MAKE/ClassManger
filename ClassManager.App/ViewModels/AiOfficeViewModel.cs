@@ -3,6 +3,7 @@ using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using ClassManager.App.Models;
 using ClassManager.App.Services;
@@ -29,6 +30,24 @@ public sealed partial class ChatItem : ObservableObject
     [ObservableProperty]
     private bool _isStreaming;
 
+    // ===== 产物卡（AI 用 write_docx / write_xlsx / write_pptx / write_file 生成的文件）=====
+    // 以前 AI 只回一句「已生成 第三单元.docx」，用户得自己去翻目录，找不到就以为没生成。
+
+    [ObservableProperty]
+    private string? _artifactPath;
+
+    [ObservableProperty]
+    private string? _artifactName;
+
+    [ObservableProperty]
+    private long _artifactSize;
+
+    [ObservableProperty]
+    private bool _artifactVerified;
+
+    /// <summary>产物所属的工作区根（只用于把路径说成「工作区 / xxx」这种相对说法）。</summary>
+    private string _artifactBasePath = string.Empty;
+
     public bool IsUser => Role == "user";
 
     public bool IsAssistant => Role == "assistant";
@@ -37,12 +56,229 @@ public sealed partial class ChatItem : ObservableObject
 
     public bool IsError => Role == "error";
 
+    /// <summary>这条消息是不是「产物卡」（点开就能打开生成的文件）。</summary>
+    public bool IsArtifact => !string.IsNullOrEmpty(ArtifactPath);
+
+    /// <summary>文件还在不在（被用户移动/删除后按钮要置灰）。</summary>
+    public bool ArtifactExists
+    {
+        get
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(ArtifactPath) && File.Exists(ArtifactPath);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>文件大小：1.2 MB / 28 KB / 512 B。</summary>
+    public string ArtifactSizeText
+    {
+        get
+        {
+            var size = ArtifactSize;
+
+            if (size >= 1024L * 1024)
+            {
+                return $"{size / 1024d / 1024d:0.#} MB";
+            }
+
+            if (size >= 1024)
+            {
+                return $"{Math.Round(size / 1024d):N0} KB";
+            }
+
+            return $"{size:N0} B";
+        }
+    }
+
+    /// <summary>文件名下面的位置说明：工作区 / _conversations / xxx 这种相对说法。</summary>
+    public string ArtifactLocationText
+    {
+        get
+        {
+            if (string.IsNullOrEmpty(ArtifactPath))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                var folder = Path.GetDirectoryName(ArtifactPath) ?? string.Empty;
+
+                if (string.IsNullOrEmpty(_artifactBasePath) || string.IsNullOrEmpty(folder))
+                {
+                    return folder;
+                }
+
+                var relative = Path.GetRelativePath(_artifactBasePath, folder);
+
+                return relative is "." or ""
+                    ? "工作区根目录"
+                    : "工作区 / " + relative.Replace('\\', '/');
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+    }
+
+    /// <summary>卡片底部那一行：校验通过 / 未通过。</summary>
+    public string ArtifactVerifyText => ArtifactVerified ? "✓ 已校验（能读到内容）" : "⚠ 未校验（文件为空或读不出来）";
+
+    /// <summary>文件已被移动/删除时顶掉按钮的提示。</summary>
+    public string ArtifactMissingText => ArtifactExists ? string.Empty : "文件已不存在";
+
+    /// <summary>文件被外部动过之后刷新可用状态（重新落盘/切换会话时调用）。</summary>
+    public void RefreshArtifactState()
+    {
+        OnPropertyChanged(nameof(ArtifactExists));
+        OnPropertyChanged(nameof(ArtifactMissingText));
+    }
+
+    /// <summary>
+    /// 从写入类工具的返回值里解析出产物卡。
+    /// <para>
+    /// 只认 <c>write_file / write_docx / write_xlsx / write_pptx</c> 的成功文案（都以「已」开头、
+    /// 后面跟着绝对路径），失败文案（「生成 docx 失败：…」「用户拒绝了这次写入」）一律返回 null，
+    /// 免得把失败当成产物。
+    /// </para>
+    /// <para>
+    /// 大小以磁盘上的真实文件为准；文件已不在（用户中途删了）就退回工具报的大小。
+    /// 「已校验」= 文件存在 + 大小 &gt; 0 + 文本类文件能读出非空内容。
+    /// </para>
+    /// </summary>
+    /// <param name="toolName">工具名。</param>
+    /// <param name="output">工具返回给模型的文本。</param>
+    /// <param name="workspaceRoot">工作区根目录（用于把路径说成相对位置，可空）。</param>
+    public static ChatItem? CreateArtifactFromToolResult(string toolName, string? output, string? workspaceRoot)
+    {
+        if (toolName is not ("write_file" or "write_docx" or "write_xlsx" or "write_pptx"))
+        {
+            return null;
+        }
+
+        var text = (output ?? string.Empty).Trim();
+
+        // 成功文案：已创建文件：/ 已覆盖文件：/ 已生成 Excel：/ 已生成Word 文档：/ 已生成PPT：
+        if (!text.StartsWith("已", StringComparison.Ordinal) || text.Contains("失败", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var colon = text.IndexOf('：');
+
+        if (colon < 0)
+        {
+            return null;
+        }
+
+        var tail = text[(colon + 1)..];
+        var open = tail.IndexOf('（');
+
+        if (open <= 0)
+        {
+            return null;
+        }
+
+        var path = tail[..open].Trim();
+
+        if (path.Length == 0 || !Path.IsPathFullyQualified(path))
+        {
+            return null;
+        }
+
+        long size = 0;
+        var verified = false;
+
+        try
+        {
+            var info = new FileInfo(path);
+
+            if (info.Exists)
+            {
+                size = info.Length;
+                verified = VerifyArtifact(path, size);
+            }
+        }
+        catch
+        {
+            // 读不到就当未校验
+        }
+
+        if (size == 0)
+        {
+            size = ParseSizeFromText(tail);
+        }
+
+        return new ChatItem
+        {
+            Role = "artifact",
+            ArtifactPath = path,
+            ArtifactName = Path.GetFileName(path),
+            ArtifactSize = size,
+            ArtifactVerified = verified,
+            _artifactBasePath = workspaceRoot ?? string.Empty,
+        };
+    }
+
+    /// <summary>回读校验：存在 + 非空 +（文本类）能读到非空白内容。</summary>
+    private static bool VerifyArtifact(string path, long size)
+    {
+        if (size <= 0)
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+
+        var textLike = extension is ".txt" or ".md" or ".markdown" or ".csv" or ".json" or ".xml"
+            or ".yaml" or ".yml" or ".log" or ".ini";
+
+        if (!textLike)
+        {
+            return true;
+        }
+
+        try
+        {
+            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var buffer = new char[2048];
+            var read = reader.Read(buffer, 0, buffer.Length);
+
+            return read > 0 && new string(buffer, 0, read).Trim().Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>从「（12 个工作表，248,832 字节）」里抠出字节数（文件已被删时的兜底）。</summary>
+    private static long ParseSizeFromText(string tail)
+    {
+        var match = Regex.Match(tail, @"([\d,]+)\s*字节");
+
+        if (!match.Success)
+        {
+            return 0;
+        }
+
+        return long.TryParse(match.Groups[1].Value.Replace(",", string.Empty), out var value) ? value : 0;
+    }
+
     /// <summary>消息前方的角色标签（取代气泡）。</summary>
     public string RoleLabel => Role switch
     {
         "user" => "你",
         "tool" => "工具",
         "error" => "错误",
+        "artifact" => "产物",
         _ => "AI",
     };
 
@@ -107,6 +343,18 @@ public sealed partial class ChatItem : ObservableObject
         OnPropertyChanged(nameof(HasProcess));
         OnPropertyChanged(nameof(ProcessSummary));
     }
+
+    partial void OnArtifactPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsArtifact));
+        OnPropertyChanged(nameof(ArtifactLocationText));
+        OnPropertyChanged(nameof(ArtifactExists));
+        OnPropertyChanged(nameof(ArtifactMissingText));
+    }
+
+    partial void OnArtifactSizeChanged(long value) => OnPropertyChanged(nameof(ArtifactSizeText));
+
+    partial void OnArtifactVerifiedChanged(bool value) => OnPropertyChanged(nameof(ArtifactVerifyText));
 }
 
 /// <summary>AI 办公页 ViewModel：多会话、流式对话、本地文件工具（工作区沙箱 + 写前确认）。</summary>
@@ -656,7 +904,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
             if (!reply.Ok || string.IsNullOrWhiteSpace(reply.Content))
             {
-                StatusText = "优化失败：" + (reply.Error ?? "模型没返回内容");
+                StatusText = "优化失败：" + AiErrorPhrases.Humanize(reply.Error ?? "模型没返回内容", brief: true);
                 return;
             }
 
@@ -675,7 +923,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = "优化出错：" + ex.Message;
+            StatusText = "优化出错：" + AiErrorPhrases.Humanize(ex.Message, brief: true);
         }
         finally
         {
@@ -1026,6 +1274,71 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
     }
 
+    /// <summary>产物卡上的「打开」：用系统默认程序打开生成的文件。</summary>
+    [RelayCommand]
+    private void OpenArtifact(ChatItem? item)
+    {
+        if (item?.ArtifactPath is not { Length: > 0 } path)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!File.Exists(path))
+            {
+                item.RefreshArtifactState();
+                _shell.ShowToast("文件已不存在", "可能被移动或删除了，看看它原来的位置？", ControlAppearance.Caution);
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowToast("打不开这个文件", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Danger);
+        }
+    }
+
+    /// <summary>产物卡上的「打开所在文件夹」：资源管理器里选中该文件。</summary>
+    [RelayCommand]
+    private void OpenArtifactFolder(ChatItem? item)
+    {
+        if (item?.ArtifactPath is not { Length: > 0 } path)
+        {
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                // explorer.exe /select,"路径" —— 打开父目录并直接选中文件
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+                {
+                    UseShellExecute = true,
+                });
+                return;
+            }
+
+            item.RefreshArtifactState();
+
+            var folder = Path.GetDirectoryName(path);
+
+            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+            {
+                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+                return;
+            }
+
+            _shell.ShowToast("文件已不存在", "连它所在的文件夹也被移动或删除了。", ControlAppearance.Caution);
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowToast("打不开文件夹", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Danger);
+        }
+    }
+
     [RelayCommand]
     private void Cancel()
     {
@@ -1223,22 +1536,32 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     }
 
                     bubble.Role = "error";
-                    bubble.Content = result.Error ?? "请求失败。";
+                    bubble.Content = AiTextSanitizer.Redact(
+                        AiErrorPhrases.Humanize(result.Error ?? "请求失败。"));
                     assistantMessage.IsError = true;
-                    assistantMessage.Content = bubble.Content;
+
+                    // 模型那份留原文（下一轮它可能自己纠错），界面与落盘用人话
+                    assistantMessage.Content = result.Error ?? "请求失败。";
+                    assistantMessage.DisplayContent = bubble.Content;
                     StatusText = "请求失败";
                     Persist();
-                    _shell.ShowToast("AI 请求失败", result.Error ?? "未知错误", ControlAppearance.Danger);
+                    _shell.ShowToast(
+                        "AI 请求失败",
+                        AiErrorPhrases.Humanize(result.Error ?? "未知错误", brief: true),
+                        ControlAppearance.Danger);
                     finishedNormally = true;
                     break;
                 }
 
-                // 用消毒后的完整文本覆盖（流式拼接可能残留孤立代理项）
-                bubble.Content = AiTextSanitizer.Clean(result.Content);
-                bubble.Reasoning = AiTextSanitizer.Clean(result.Reasoning);
+                // 用消毒后的完整文本覆盖（流式拼接可能残留孤立代理项）。
+                // 注意两份分开：回传给模型的保持原文（它要看到真实错误/数据才能自己纠错），
+                // 界面与落盘的那份做脱敏（traceback、base64、整屏文件内容不进对话框）。
+                assistantMessage.Content = AiTextSanitizer.Clean(result.Content);
+                assistantMessage.Reasoning = AiTextSanitizer.Clean(result.Reasoning);
+                assistantMessage.DisplayContent = AiTextSanitizer.Redact(result.Content);
 
-                assistantMessage.Content = bubble.Content;
-                assistantMessage.Reasoning = bubble.Reasoning;
+                bubble.Content = assistantMessage.DisplayContent;
+                bubble.Reasoning = assistantMessage.Reasoning;
                 assistantMessage.ToolCalls = result.ToolCalls.Count > 0 ? result.ToolCalls.ToList() : null;
 
                 // 有工具调用、或有正文/思考 → 入历史；什么都没有 → 不入（避免空消息）
@@ -1345,8 +1668,24 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     };
                     _history.Add(toolMessage);
 
-                    // 工具调用不单独占正文，折叠进「过程」里
-                    bubble.Steps.Add($"{call.Name}（{Shorten(call.Arguments, 80)}）→ {Shorten(output, 160)}");
+                    // 工具调用不单独占正文，折叠进「过程」里。
+                    // 过程区也是用户能看到的，所以这里照样走「人话 + 脱敏」。
+                    var stepOutput = AiErrorPhrases.LooksLikeError(output)
+                        ? AiErrorPhrases.Humanize(output, call.Name)
+                        : AiTextSanitizer.Redact(output);
+
+                    bubble.Steps.Add($"{call.Name}（{Shorten(call.Arguments, 80)}）→ {Shorten(stepOutput, 160)}");
+
+                    // 写入类工具成功 → 往对话里插一张产物卡（点一下就能打开文件，
+                    // 不用再去目录里翻）。同一轮的多个产物各占一张，不合并。
+                    var artifact = ChatItem.CreateArtifactFromToolResult(call.Name, output, WorkspacePath);
+
+                    if (artifact is not null)
+                    {
+                        Messages.Add(artifact);
+                        StatusText = $"已生成 {artifact.ArtifactName}（{artifact.ArtifactSizeText}）";
+                    }
+
                     Persist();
                 }
 
@@ -1398,10 +1737,14 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = "出错";
-            Messages.Add(new ChatItem { Role = "error", Content = ex.Message });
+            StatusText = AiErrorPhrases.Humanize(ex.Message, brief: true);
+            Messages.Add(new ChatItem
+            {
+                Role = "error",
+                Content = AiTextSanitizer.Redact(AiErrorPhrases.Humanize(ex.Message)),
+            });
             Persist();
-            _shell.ShowToast("AI 办公出错", ex.Message, ControlAppearance.Danger);
+            _shell.ShowToast("AI 办公出错", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Danger);
         }
         finally
         {
