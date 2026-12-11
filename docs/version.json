@@ -1,14 +1,14 @@
 {
-  "version": "0.65",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe",
-  "size": 83238335,
-  "sha256": "c001fdfd063e348c56439fdb68f4fc80348029651c5e6f78dc3ac16b7709cd11",
-  "notes": "0.65：Python 改为自动下载（失败无限重试，不再内置以免体积翻倍）；去掉 AI 任务 6 分钟上限；PDF 转 Word 可中途停止；模型请求超时放宽到 60 分钟",
-  "publishedAt": "2026-12-05",
+  "version": "0.66",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
+  "size": 83265983,
+  "sha256": "4ae1d48c93d77902708adf690a458db155c2353ef9c5e99cd6373c7d74d0b019",
+  "notes": "release: 0.66 — AI 办公对话框改造（产物卡/工具活动条/计划进度条/状态条/错误话术/脱敏）",
+  "publishedAt": "2026-12-11",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.65/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
