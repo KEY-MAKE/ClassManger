@@ -3,7 +3,7 @@
   "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
   "size": 83265983,
   "sha256": "4ae1d48c93d77902708adf690a458db155c2353ef9c5e99cd6373c7d74d0b019",
-  "notes": "0.66：AI 对话框改造——产物卡可直接打开、工具调用过程可见、计划进度吸顶、错误提示说人话、学生信息自动脱敏；卡片重开软件后仍在",
+  "notes": "release: 0.66 — AI 办公对话框改造（产物卡/工具活动条/计划进度条/状态条/错误话术/脱敏）",
   "publishedAt": "2026-12-11",
   "mirrors": [
     "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
