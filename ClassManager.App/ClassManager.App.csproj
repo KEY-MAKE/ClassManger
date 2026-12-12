@@ -9,13 +9,13 @@
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>Assets\Class.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.66</Version>
+    <Version>0.67</Version>
 
     <!-- 关键：默认会把 git commit hash 追加到 InformationalVersion（变成 "0.31+abc123…"），
          那会破坏版本号比较（更新检查直接失效）。必须关掉。 -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <AssemblyVersion>0.60.0.0</AssemblyVersion>
-    <FileVersion>0.60.0.0</FileVersion>
+    <AssemblyVersion>0.67.0.0</AssemblyVersion>
+    <FileVersion>0.67.0.0</FileVersion>
     <AssemblyTitle>班级综合管理系统</AssemblyTitle>
     <Product>班级综合管理系统</Product>
     <Company>K.</Company>
@@ -51,6 +51,7 @@
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="MiniExcel" Version="1.46.0" />
+    <PackageReference Include="Markdig" Version="0.40.0" />
   </ItemGroup>
 
 </Project>

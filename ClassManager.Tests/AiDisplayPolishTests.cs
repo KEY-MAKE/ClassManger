@@ -77,7 +77,7 @@ public class AiDisplayPolishTests : IDisposable
 
         var card = ChatItem.CreateArtifactFromToolResult("write_xlsx", output, _workspace);
 
-        Assert.NotNull(card);
+        Assert.True(card is not null, output);
         Assert.Equal("artifact", card!.Role);
         Assert.True(card.IsArtifact);
         Assert.Equal("第三单元成绩.xlsx", card.ArtifactName);
@@ -133,6 +133,19 @@ public class AiDisplayPolishTests : IDisposable
 
         // 非写入类工具（列目录）不产生产物卡
         Assert.Null(ChatItem.CreateArtifactFromToolResult("create_directory", $"已创建目录：{_workspace}", _workspace));
+    }
+
+    [Fact]
+    public async Task Concurrent_office_generations_share_only_a_complete_script()
+    {
+        if (!File.Exists(Path.Combine(EngineRoot, "runtime", "python.exe"))) return;
+        var paths = Enumerable.Range(0, 4).Select(i => Path.Combine(_workspace, $"并行通知{i}.docx")).ToArray();
+        var outputs = await Task.WhenAll(paths.Select(path => OfficeWriter.WriteDocxAsync(EngineRoot, "# 通知\n\n并行生成内容。", path, CancellationToken.None)));
+        for (var i = 0; i < paths.Length; i++)
+        {
+            Assert.True(File.Exists(paths[i]), outputs[i]);
+            Assert.Contains("并行生成内容", AiDocumentReader.Read(paths[i]).Text);
+        }
     }
 
     [Fact]

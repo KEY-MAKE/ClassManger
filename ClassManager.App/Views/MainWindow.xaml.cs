@@ -10,6 +10,8 @@ namespace ClassManager.App.Views;
 public partial class MainWindow : FluentWindow
 {
     private readonly MainWindowViewModel _viewModel;
+    private NavigationViewPaneDisplayMode? _previousPaneMode;
+    private bool _previousPaneOpen;
 
     public MainWindow(MainWindowViewModel viewModel)
     {
@@ -30,7 +32,8 @@ public partial class MainWindow : FluentWindow
 
         // 页面提供器 + 初始导航
         RootNavigation.SetPageProviderService(AppServices.PageProvider);
-        RootNavigation.Navigated += (_, _) => UpdateModuleFromSelection();
+        // WPF-UI 的 Navigated 会先于 SelectedItem 的最终更新，下一次 Dispatcher 再同步壳状态。
+        RootNavigation.Navigated += (_, _) => Dispatcher.BeginInvoke(UpdateModuleFromSelection, System.Windows.Threading.DispatcherPriority.Loaded);
         RootNavigation.Navigate(typeof(RollCallPage));
         UpdateModuleFromSelection();
     }
@@ -40,6 +43,23 @@ public partial class MainWindow : FluentWindow
         if (RootNavigation.SelectedItem is not NavigationViewItem item)
         {
             return;
+        }
+
+        if (item.TargetPageType == typeof(AiOfficePage))
+        {
+            if (_previousPaneMode is null)
+            {
+                _previousPaneMode = RootNavigation.PaneDisplayMode;
+                _previousPaneOpen = RootNavigation.IsPaneOpen;
+            }
+            RootNavigation.PaneDisplayMode = NavigationViewPaneDisplayMode.LeftMinimal;
+            RootNavigation.IsPaneOpen = false;
+        }
+        else if (_previousPaneMode is { } previous)
+        {
+            RootNavigation.PaneDisplayMode = previous;
+            RootNavigation.IsPaneOpen = _previousPaneOpen;
+            _previousPaneMode = null;
         }
 
         // 直接取导航项上的文字（拿不到就退回页面类型名）。

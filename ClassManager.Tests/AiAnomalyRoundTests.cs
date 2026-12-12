@@ -403,6 +403,9 @@ public sealed class AiAnomalyRoundTests : IDisposable
         chat.EnqueueRaw("好的");
         await SendAsync(vm);
 
+        // 现在有显式保存屏障，避免用 File.Exists 推测后台原子替换是否完成。
+        await AppServices.AiStore.FlushAsync();
+
         // 落盘在后台线程，等它完成
         var path = Path.Combine(_tempDir, "ai-conversations.json");
         for (var i = 0; i < 100 && !File.Exists(path); i++)

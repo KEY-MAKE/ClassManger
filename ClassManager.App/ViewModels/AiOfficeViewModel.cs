@@ -16,580 +16,6 @@ using Microsoft.Win32;
 
 namespace ClassManager.App.ViewModels;
 
-/// <summary>聊天气泡（UI 专用，支持流式增量刷新）。</summary>
-public sealed partial class ChatItem : ObservableObject
-{
-    [ObservableProperty]
-    private string _role = "assistant";
-
-    [ObservableProperty]
-    private string _content = string.Empty;
-
-    [ObservableProperty]
-    private string _reasoning = string.Empty;
-
-    [ObservableProperty]
-    private bool _isStreaming;
-
-    // ===== 产物卡（AI 用 write_docx / write_xlsx / write_pptx / write_file 生成的文件）=====
-    // 以前 AI 只回一句「已生成 第三单元.docx」，用户得自己去翻目录，找不到就以为没生成。
-
-    [ObservableProperty]
-    private string? _artifactPath;
-
-    [ObservableProperty]
-    private string? _artifactName;
-
-    [ObservableProperty]
-    private long _artifactSize;
-
-    [ObservableProperty]
-    private bool _artifactVerified;
-
-    /// <summary>产物所属的工作区根（只用于把路径说成「工作区 / xxx」这种相对说法）。</summary>
-    private string _artifactBasePath = string.Empty;
-
-    public bool IsUser => Role == "user";
-
-    public bool IsAssistant => Role == "assistant";
-
-    public bool IsTool => Role == "tool";
-
-    public bool IsError => Role == "error";
-
-    /// <summary>这条消息是不是「产物卡」（点开就能打开生成的文件）。</summary>
-    public bool IsArtifact => !string.IsNullOrEmpty(ArtifactPath);
-
-    /// <summary>文件还在不在（被用户移动/删除后按钮要置灰）。</summary>
-    public bool ArtifactExists
-    {
-        get
-        {
-            try
-            {
-                return !string.IsNullOrEmpty(ArtifactPath) && File.Exists(ArtifactPath);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-    }
-
-    /// <summary>文件大小：1.2 MB / 28 KB / 512 B。</summary>
-    public string ArtifactSizeText
-    {
-        get
-        {
-            var size = ArtifactSize;
-
-            if (size >= 1024L * 1024)
-            {
-                return $"{size / 1024d / 1024d:0.#} MB";
-            }
-
-            if (size >= 1024)
-            {
-                return $"{Math.Round(size / 1024d):N0} KB";
-            }
-
-            return $"{size:N0} B";
-        }
-    }
-
-    /// <summary>文件名下面的位置说明：工作区 / _conversations / xxx 这种相对说法。</summary>
-    public string ArtifactLocationText
-    {
-        get
-        {
-            if (string.IsNullOrEmpty(ArtifactPath))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                var folder = Path.GetDirectoryName(ArtifactPath) ?? string.Empty;
-
-                if (string.IsNullOrEmpty(_artifactBasePath) || string.IsNullOrEmpty(folder))
-                {
-                    return folder;
-                }
-
-                var relative = Path.GetRelativePath(_artifactBasePath, folder);
-
-                return relative is "." or ""
-                    ? "工作区根目录"
-                    : "工作区 / " + relative.Replace('\\', '/');
-            }
-            catch
-            {
-                return string.Empty;
-            }
-        }
-    }
-
-    /// <summary>卡片底部那一行：校验通过 / 未通过。</summary>
-    public string ArtifactVerifyText => ArtifactVerified ? "✓ 已校验（能读到内容）" : "⚠ 未校验（文件为空或读不出来）";
-
-    /// <summary>文件已被移动/删除时顶掉按钮的提示。</summary>
-    public string ArtifactMissingText => ArtifactExists ? string.Empty : "文件已不存在";
-
-    /// <summary>文件被外部动过之后刷新可用状态（重新落盘/切换会话时调用）。</summary>
-    public void RefreshArtifactState()
-    {
-        OnPropertyChanged(nameof(ArtifactExists));
-        OnPropertyChanged(nameof(ArtifactMissingText));
-    }
-
-    /// <summary>
-    /// 从写入类工具的返回值里解析出产物卡。
-    /// <para>
-    /// 只认 <c>write_file / write_docx / write_xlsx / write_pptx</c> 的成功文案（都以「已」开头、
-    /// 后面跟着绝对路径），失败文案（「生成 docx 失败：…」「用户拒绝了这次写入」）一律返回 null，
-    /// 免得把失败当成产物。
-    /// </para>
-    /// <para>
-    /// 大小以磁盘上的真实文件为准；文件已不在（用户中途删了）就退回工具报的大小。
-    /// 「已校验」= 文件存在 + 大小 &gt; 0 + 文本类文件能读出非空内容。
-    /// </para>
-    /// </summary>
-    /// <param name="toolName">工具名。</param>
-    /// <param name="output">工具返回给模型的文本。</param>
-    /// <param name="workspaceRoot">工作区根目录（用于把路径说成相对位置，可空）。</param>
-    public static ChatItem? CreateArtifactFromToolResult(string toolName, string? output, string? workspaceRoot)
-    {
-        if (toolName is not ("write_file" or "write_docx" or "write_xlsx" or "write_pptx"))
-        {
-            return null;
-        }
-
-        var text = (output ?? string.Empty).Trim();
-
-        // 成功文案：已创建文件：/ 已覆盖文件：/ 已生成 Excel：/ 已生成Word 文档：/ 已生成PPT：
-        if (!text.StartsWith("已", StringComparison.Ordinal) || text.Contains("失败", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var colon = text.IndexOf('：');
-
-        if (colon < 0)
-        {
-            return null;
-        }
-
-        var tail = text[(colon + 1)..];
-        var open = tail.IndexOf('（');
-
-        if (open <= 0)
-        {
-            return null;
-        }
-
-        var path = tail[..open].Trim();
-
-        if (path.Length == 0 || !Path.IsPathFullyQualified(path))
-        {
-            return null;
-        }
-
-        long size = 0;
-        var verified = false;
-
-        try
-        {
-            var info = new FileInfo(path);
-
-            if (info.Exists)
-            {
-                size = info.Length;
-                verified = VerifyArtifact(path, size);
-            }
-        }
-        catch
-        {
-            // 读不到就当未校验
-        }
-
-        if (size == 0)
-        {
-            size = ParseSizeFromText(tail);
-        }
-
-        return new ChatItem
-        {
-            Role = "artifact",
-            ArtifactPath = path,
-            ArtifactName = Path.GetFileName(path),
-            ArtifactSize = size,
-            ArtifactVerified = verified,
-            _artifactBasePath = workspaceRoot ?? string.Empty,
-        };
-    }
-
-    /// <summary>把产物卡写成一条可落盘的 artifact 消息（只进会话文件，不进模型上下文）。</summary>
-    public AiMessage ToArtifactMessage() => new()
-    {
-        Role = "artifact",
-        Content = ArtifactName ?? string.Empty,
-        ArtifactPath = ArtifactPath,
-        ArtifactName = ArtifactName,
-        ArtifactSize = ArtifactSize,
-        ArtifactVerified = ArtifactVerified,
-        Time = DateTime.Now,
-    };
-
-    /// <summary>从会话文件里的 artifact 消息还原出产物卡。文件被删也照常还原，卡片自己显示「文件已不存在」。</summary>
-    public static ChatItem FromArtifactMessage(AiMessage message, string? workspaceRoot) => new()
-    {
-        Role = "artifact",
-        ArtifactPath = message.ArtifactPath,
-        ArtifactName = string.IsNullOrEmpty(message.ArtifactName)
-            ? Path.GetFileName(message.ArtifactPath ?? string.Empty)
-            : message.ArtifactName,
-        ArtifactSize = message.ArtifactSize ?? 0,
-        ArtifactVerified = message.ArtifactVerified ?? false,
-        TimeText = message.Time.ToString("HH:mm"),
-        _artifactBasePath = workspaceRoot ?? string.Empty,
-    };
-
-    /// <summary>回读校验：存在 + 非空 +（文本类）能读到非空白内容。</summary>
-    private static bool VerifyArtifact(string path, long size)
-    {
-        if (size <= 0)
-        {
-            return false;
-        }
-
-        var extension = Path.GetExtension(path).ToLowerInvariant();
-
-        var textLike = extension is ".txt" or ".md" or ".markdown" or ".csv" or ".json" or ".xml"
-            or ".yaml" or ".yml" or ".log" or ".ini";
-
-        if (!textLike)
-        {
-            return true;
-        }
-
-        try
-        {
-            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var buffer = new char[2048];
-            var read = reader.Read(buffer, 0, buffer.Length);
-
-            return read > 0 && new string(buffer, 0, read).Trim().Length > 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    /// <summary>从「（12 个工作表，248,832 字节）」里抠出字节数（文件已被删时的兜底）。</summary>
-    private static long ParseSizeFromText(string tail)
-    {
-        var match = Regex.Match(tail, @"([\d,]+)\s*字节");
-
-        if (!match.Success)
-        {
-            return 0;
-        }
-
-        return long.TryParse(match.Groups[1].Value.Replace(",", string.Empty), out var value) ? value : 0;
-    }
-
-    /// <summary>消息前方的角色标签（取代气泡）。</summary>
-    public string RoleLabel => Role switch
-    {
-        "user" => "你",
-        "tool" => "工具",
-        "error" => "错误",
-        "artifact" => "产物",
-        _ => "AI",
-    };
-
-    public bool HasReasoning => !string.IsNullOrWhiteSpace(Reasoning);
-
-    /// <summary>思考过程、工具调用等"过程"步骤（默认折叠，只留一个三角标）。</summary>
-    public ObservableCollection<string> Steps { get; } = new();
-
-    /// <summary>是否有可展开的过程内容。</summary>
-    public bool HasProcess => HasReasoning || Steps.Count > 0;
-
-    /// <summary>
-    /// 「过程」是否展开。放在数据里而不是只写在 XAML 模板上：
-    /// 容器复用会把上一次的展开状态带回来，导致重新进入页面时过程被摊开。
-    /// </summary>
-    [ObservableProperty]
-    private bool _isProcessExpanded;
-
-    /// <summary>折叠时的摘要文字。</summary>
-    public string ProcessSummary
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (HasReasoning)
-            {
-                parts.Add($"思考 {Reasoning.Length} 字");
-            }
-
-            if (Steps.Count > 0)
-            {
-                parts.Add($"过程 {Steps.Count} 步");
-            }
-
-            return parts.Count == 0 ? "过程" : string.Join(" · ", parts);
-        }
-    }
-
-    public string TimeText { get; init; } = DateTime.Now.ToString("HH:mm");
-
-    public ChatItem()
-    {
-        Steps.CollectionChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(HasProcess));
-            OnPropertyChanged(nameof(ProcessSummary));
-        };
-    }
-
-    partial void OnRoleChanged(string value)
-    {
-        OnPropertyChanged(nameof(IsUser));
-        OnPropertyChanged(nameof(IsAssistant));
-        OnPropertyChanged(nameof(IsTool));
-        OnPropertyChanged(nameof(IsError));
-        OnPropertyChanged(nameof(RoleLabel));
-    }
-
-    partial void OnReasoningChanged(string value)
-    {
-        OnPropertyChanged(nameof(HasReasoning));
-        OnPropertyChanged(nameof(HasProcess));
-        OnPropertyChanged(nameof(ProcessSummary));
-    }
-
-    partial void OnArtifactPathChanged(string? value)
-    {
-        OnPropertyChanged(nameof(IsArtifact));
-        OnPropertyChanged(nameof(ArtifactLocationText));
-        OnPropertyChanged(nameof(ArtifactExists));
-        OnPropertyChanged(nameof(ArtifactMissingText));
-    }
-
-    partial void OnArtifactSizeChanged(long value) => OnPropertyChanged(nameof(ArtifactSizeText));
-
-    partial void OnArtifactVerifiedChanged(bool value) => OnPropertyChanged(nameof(ArtifactVerifyText));
-
-    // ===== 工具活动条（一次任务里的连续工具调用收成一个分组）=====
-
-    private ObservableCollection<ToolCallEntry>? _toolCalls;
-
-    /// <summary>这一组里记的工具调用。为空表示这条消息不是工具活动组。</summary>
-    public ObservableCollection<ToolCallEntry>? ToolCalls
-    {
-        get => _toolCalls;
-        set
-        {
-            _toolCalls = value;
-            OnPropertyChanged(nameof(ToolCalls));
-            RefreshToolGroup();
-        }
-    }
-
-    public bool IsToolGroup => ToolCalls is { Count: > 0 };
-
-    /// <summary>折叠状态下那一行：✓ 已完成 3 步 / ⋯ 正在执行 2/3 步 / ⚠ 已完成 2 步，1 步失败。</summary>
-    public string ToolGroupSummary
-    {
-        get
-        {
-            if (ToolCalls is not { Count: > 0 } calls)
-            {
-                return string.Empty;
-            }
-
-            var total = calls.Count;
-            var running = calls.Count(c => c.Status == ToolCallEntry.StatusRunning);
-            var failed = calls.Count(c => c.Status == ToolCallEntry.StatusFailed);
-            var skipped = calls.Count(c => c.Status == ToolCallEntry.StatusSkipped);
-            var finished = total - running;
-
-            if (running > 0)
-            {
-                return $"⋯ 正在执行 {finished}/{total} 步";
-            }
-
-            if (failed > 0)
-            {
-                return $"⚠ 已完成 {total - failed - skipped} 步，{failed} 步失败";
-            }
-
-            return skipped > 0
-                ? $"✓ 已完成 {total - skipped} 步（{skipped} 步已跳过）"
-                : $"✓ 已完成 {total} 步";
-        }
-    }
-
-    /// <summary>状态变化后刷新摘要（集合内部增删不会自动通知）。</summary>
-    public void RefreshToolGroup()
-    {
-        OnPropertyChanged(nameof(IsToolGroup));
-        OnPropertyChanged(nameof(ToolGroupSummary));
-    }
-}
-
-/// <summary>
-/// 工具活动条里的一行：哪个工具、对谁、成没成、花了多久。
-/// <para>
-/// 工具名中英并列（<c>生成 Word（write_docx）</c>）：老师截图反馈时，
-/// 客服/开发一眼就能对上日志里的原名。
-/// </para>
-/// </summary>
-public sealed partial class ToolCallEntry : ObservableObject
-{
-    public const string StatusRunning = "running";
-    public const string StatusSuccess = "success";
-    public const string StatusFailed = "failed";
-    public const string StatusSkipped = "skipped";
-
-    /// <summary>工具原名，如 write_docx。</summary>
-    [ObservableProperty]
-    private string _tool = string.Empty;
-
-    /// <summary>工具中文名，如 生成 Word。</summary>
-    [ObservableProperty]
-    private string _toolLabel = string.Empty;
-
-    /// <summary>操作对象：文件名 / 查询词 / 包名 / 网址。</summary>
-    [ObservableProperty]
-    private string _target = string.Empty;
-
-    /// <summary>running / success / failed / skipped。</summary>
-    [ObservableProperty]
-    private string _status = StatusRunning;
-
-    /// <summary>耗时（毫秒）。</summary>
-    [ObservableProperty]
-    private long _durationMs;
-
-    /// <summary>失败/跳过的一句话原因。</summary>
-    [ObservableProperty]
-    private string? _errorOrDigest;
-
-    /// <summary>状态符号（不用动画，WPF-UI 里做转圈容易卡）。</summary>
-    public string Glyph => Status switch
-    {
-        StatusSuccess => "✓",
-        StatusFailed => "✗",
-        StatusSkipped => "–",
-        _ => "⋯",
-    };
-
-    public bool IsFailed => Status == StatusFailed;
-
-    public string DurationText => DurationMs <= 0
-        ? string.Empty
-        : DurationMs < 1000
-            ? $"{DurationMs}ms"
-            : $"{DurationMs / 1000d:0.0}s";
-
-    /// <summary>整行文字：`✓ 生成 Word（write_docx）  第三单元_整理版.docx  1.1s`。</summary>
-    public string DisplayText
-    {
-        get
-        {
-            var name = string.IsNullOrEmpty(ToolLabel) ? Tool : $"{ToolLabel}（{Tool}）";
-
-            var detail = Status is StatusFailed or StatusSkipped
-                ? ErrorOrDigest ?? (Status == StatusFailed ? "失败" : "已跳过")
-                : Target;
-
-            var line = $"{Glyph} {name}";
-
-            if (!string.IsNullOrEmpty(detail))
-            {
-                line += "  " + detail;
-            }
-
-            if (DurationText.Length > 0)
-            {
-                line += "  " + DurationText;
-            }
-
-            return line;
-        }
-    }
-
-    partial void OnStatusChanged(string value)
-    {
-        OnPropertyChanged(nameof(Glyph));
-        OnPropertyChanged(nameof(IsFailed));
-        OnPropertyChanged(nameof(DisplayText));
-    }
-
-    partial void OnDurationMsChanged(long value) => OnPropertyChanged(nameof(DurationText));
-
-    partial void OnErrorOrDigestChanged(string? value) => OnPropertyChanged(nameof(DisplayText));
-
-    partial void OnTargetChanged(string value) => OnPropertyChanged(nameof(DisplayText));
-
-    partial void OnToolChanged(string value) => OnPropertyChanged(nameof(DisplayText));
-
-    partial void OnToolLabelChanged(string value) => OnPropertyChanged(nameof(DisplayText));
-}
-
-/// <summary>计划里的一步（状态：pending / running / done / failed）。</summary>
-public sealed partial class PlanStep : ObservableObject
-{
-    public const string StatePending = "pending";
-    public const string StateRunning = "running";
-    public const string StateDone = "done";
-    public const string StateFailed = "failed";
-
-    [ObservableProperty]
-    private int _index;
-
-    [ObservableProperty]
-    private string _title = string.Empty;
-
-    [ObservableProperty]
-    private string _state = StatePending;
-
-    /// <summary>状态图标：○ ⋯ ✓ ✗（静态字符，不用动画）。</summary>
-    public string Glyph => State switch
-    {
-        StateDone => "✓",
-        StateRunning => "⋯",
-        StateFailed => "✗",
-        _ => "○",
-    };
-
-    public bool IsDone => State == StateDone;
-
-    public bool IsRunning => State == StateRunning;
-
-    public bool IsFailed => State == StateFailed;
-
-    /// <summary>一行文字：`✓ 2. 提取试卷结构`。</summary>
-    public string DisplayText => $"{Glyph} {Index}. {Title}";
-
-    partial void OnStateChanged(string value)
-    {
-        OnPropertyChanged(nameof(Glyph));
-        OnPropertyChanged(nameof(DisplayText));
-        OnPropertyChanged(nameof(IsDone));
-        OnPropertyChanged(nameof(IsRunning));
-        OnPropertyChanged(nameof(IsFailed));
-    }
-
-    partial void OnIndexChanged(int value) => OnPropertyChanged(nameof(DisplayText));
-
-    partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(DisplayText));
-}
-
 /// <summary>AI 办公页 ViewModel：多会话、流式对话、本地文件工具（工作区沙箱 + 写前确认）。</summary>
 public sealed partial class AiOfficeViewModel : ObservableObject
 {
@@ -660,9 +86,8 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
     /// <summary>状态条文案（纯函数，便于单测）。</summary>
     public static string ComposeStatusBarText(bool networked, string workspaceName, int calls, int maxCalls) =>
-        $"{LocalOrNetworked(networked)} · {workspaceName} · 本轮 {calls}/{maxCalls} 次调用 · {(networked ? "已联网" : "未联网")}";
+        $"{workspaceName} · 本轮 {calls}/{maxCalls} 次请求 · {(networked ? "已使用网页检索" : "未使用网页检索")}";
 
-    private static string LocalOrNetworked(bool networked) => networked ? "联网" : "本地";
 
     /// <summary>工作区目录名（只显示最后一级，全路径太长会把状态条撑爆）。</summary>
     public string WorkspaceName
@@ -682,7 +107,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     }
 
     /// <summary>状态条左侧的圆点：联网时提醒一句，本地时是绿的。</summary>
-    public string StatusBarGlyph => _taskNetworked ? "🔵" : "🟢";
+    public string StatusBarGlyph => "";
 
     // ===== 上下文预算 =====
     // 模型窗口不确定，两级处理：到 48K 先轻量压缩，还压不住到 64K 丢最早几轮。
@@ -920,11 +345,16 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     private bool _writesApprovedForSession;
     private readonly object _persistLock = new();
 
-    public AiOfficeViewModel(IShell shell)
+    public AiOfficeViewModel(IShell shell) : this(shell, AppServices.Ai, AppServices.AiStore)
+    {
+    }
+
+    public AiOfficeViewModel(IShell shell, IAiChatService chat, AiStore store)
     {
         _shell = shell;
-        _chat = AppServices.Ai;
-        _store = AppServices.AiStore;
+        _chat = chat;
+        _store = store;
+        InitializeExperience();
 
         _settings = _store.LoadSettings();
         _tools = CreateTools();
@@ -1023,7 +453,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     /// <para>
     /// <b>工作区隔离</b>：工作区模式下，每个对话给一个独立子目录
     /// （<c>工作区/_conversations/&lt;StorageKey&gt;/</c>），
-    /// 这样在 A 对话里生成的文件不会出现在 B 对话里，删会话时整个目录一起删。
+    /// 这样在 A 对话里生成的文件不会出现在 B 对话里；删除记录后文件仍然保留。
     /// </para>
     /// <para>「完全访问」模式是用户明确授权的，不隔离 —— 沿用他选的那个根目录。</para>
     /// </summary>
@@ -1100,7 +530,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     {
         try
         {
-            var chat = AppServices.Ai;
+            var chat = _chat;
             var primary = chat.PrimaryModel;
             var used = chat.LastUsedModel;
 
@@ -1209,8 +639,12 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                 return;
             }
 
-            InputText = cleaned;
-            StatusText = "提示词已优化";
+            if (InputText.Trim() == original)
+            {
+                InputText = cleaned;
+                StatusText = "要求已整理得更清晰";
+            }
+            else StatusText = "你已修改输入，保留当前草稿";
             RefreshModelBadge();
         }
         catch (Exception ex)
@@ -1275,7 +709,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     private string _statusText = "就绪";
 
     /// <summary>发送按钮可用性（有文字或有附件即可发送）。</summary>
-    public bool CanSend => !IsBusy && (!string.IsNullOrWhiteSpace(InputText) || Attachments.Count > 0);
+    public bool CanSend => !IsBusy && !IsAddingAttachments && !IsOptimizing && (!string.IsNullOrWhiteSpace(InputText) || Attachments.Count > 0);
 
     /// <summary>取消按钮可用性。</summary>
     public bool CanCancel => IsBusy;
@@ -1313,33 +747,46 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     private bool _isOptimizing;
 
     /// <summary>能不能点「优化提示词」：有内容、没在发送、没在优化。</summary>
-    public bool CanOptimize => !IsBusy && !IsOptimizing && InputText.Trim().Length > 0;
+    public bool CanOptimize => !IsBusy && !IsAddingAttachments && !IsOptimizing && InputText.Trim().Length > 0;
 
     /// <summary>
     /// 是否允许切换会话。
     /// 流式回复期间必须锁住：回复是往「当前会话」的消息集合里追加的，
     /// 中途切走会把内容写进别的会话（用户反馈的「对话串了」）。
     /// </summary>
-    public bool CanSwitchConversation => !IsBusy;
+    public bool CanSwitchConversation => !IsBusy && !IsAddingAttachments && !IsOptimizing;
 
     partial void OnIsBusyChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(CanSwitchConversation));
+        OnPropertyChanged(nameof(CanRegenerate));
         OnPropertyChanged(nameof(CanOptimize));
     }
 
-    partial void OnIsOptimizingChanged(bool value) => OnPropertyChanged(nameof(CanOptimize));
+    partial void OnIsOptimizingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanOptimize));
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanSwitchConversation));
+    }
 
     partial void OnInputTextChanged(string value)
     {
+        if (!_restoringDraft && SelectedConversation is not null)
+        {
+            SelectedConversation.DraftText = value;
+            _draftDirty = true;
+            ScheduleDraftSave();
+        }
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(CanOptimize));
     }
 
     partial void OnSelectedConversationChanged(AiConversation? value)
     {
+        RestoreDraft(value);
         // 记住这次停留的会话，下次进页面直接恢复到它
         if (value is not null && _settings.LastConversationId != value.Id)
         {
@@ -1458,15 +905,14 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     [RelayCommand]
     private void NewConversation()
     {
-        if (IsBusy)
-        {
-            return;
-        }
+        if (!CanSwitchConversation) return;
+        ConversationSearch = string.Empty;
+        if (SelectedConversation is not null && Messages.Count == 0 && string.IsNullOrWhiteSpace(InputText) && Attachments.Count == 0) return;
 
         var now = DateTime.Now;
         var conversation = new AiConversation { Title = "新对话", UpdatedAt = now };
 
-        // 每个会话一个独立目录（时间命名），附件与产出都放这里，删除会话时整目录删除
+        // 每个会话一个独立目录（时间命名），附件与产出都放这里，删除会话记录时保留文件
         conversation.StorageKey = $"{now:yyyyMMdd-HHmmss}_{conversation.Id[..4]}";
         Conversations.Insert(0, conversation);
         SelectedConversation = conversation;
@@ -1477,16 +923,16 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     [RelayCommand]
     private void DeleteConversation(AiConversation? conversation)
     {
-        if (IsBusy || conversation is null)
+        if (!CanSwitchConversation || conversation is null)
         {
             return;
         }
 
-        var folder = ConversationFolder(conversation);
+        var wasSelected = ReferenceEquals(SelectedConversation, conversation);
         Conversations.Remove(conversation);
-        TryDeleteDirectory(folder);
+        // 仅删除会话记录，老师生成的文件保留在工作区，避免误删成果。
 
-        if (ReferenceEquals(SelectedConversation, conversation))
+        if (wasSelected || SelectedConversation is null)
         {
             SelectedConversation = Conversations.FirstOrDefault();
             if (SelectedConversation is null)
@@ -1664,6 +1110,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             return;
         }
 
+        if (IsAddingAttachments) return;
         var text = InputText.Trim();
         if (text.Length == 0 && Attachments.Count == 0)
         {
@@ -1991,7 +1438,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                         RefreshStatusBar();
                     }
 
-                    StatusText = $"正在执行 {call.Name}…";
+                    StatusText = $"正在{AiErrorPhrases.Label(call.Name).Split('（')[0]}…";
 
                     var clock = Stopwatch.StartNew();
                     var output = await _tools.ExecuteAsync(call.Name, call.Arguments, token).ConfigureAwait(true);
@@ -2093,6 +1540,19 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
         finally
         {
+            foreach (var item in Messages)
+            {
+                item.IsStreaming = false;
+                foreach (var entry in item.ToolCalls ?? new ObservableCollection<ToolCallEntry>())
+                {
+                    if (entry.Status != ToolCallEntry.StatusRunning) continue;
+                    entry.Status = ToolCallEntry.StatusSkipped;
+                    entry.ErrorOrDigest = "任务已停止";
+                }
+                item.RefreshToolGroup();
+            }
+            CompleteInterruptedToolCalls(_history);
+            Persist();
             // 取消/异常也要收尾：不留一个假装还在跑的计划步骤
             FinishPlan();
             RefreshStatusBar();
@@ -2107,103 +1567,27 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
     }
 
-    /// <summary>接收拖入的文件：复制进工作区 <c>_attachments/</c>，文本类顺带内联内容。</summary>
+    /// <summary>同步导入入口供既有调用方兼容；页面使用 AddAttachmentsAsync 避免阻塞 UI。</summary>
     public void AddAttachments(IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0)
-        {
-            return;
-        }
-
-        string root;
+        if (!CanSwitchConversation || paths.Count == 0) return;
         try
         {
-            root = EnsureWorkspace();
-        }
-        catch (Exception ex)
-        {
-            _shell.ShowToast("附件添加失败", $"无法创建工作区：{ex.Message}", ControlAppearance.Danger);
-            return;
-        }
-
-        // 附件放进「当前会话」自己的目录，删会话时一并清掉
-        var attachDir = ConversationFolder();
-        var added = 0;
-
-        foreach (var path in paths)
-        {
-            try
+            var root = EnsureWorkspace();
+            var folder = ConversationFolder();
+            foreach (var path in paths)
             {
-                if (Directory.Exists(path))
+                if (Attachments.Any(a => string.Equals(a.SourcePath, path, StringComparison.OrdinalIgnoreCase))) continue;
+                try
                 {
-                    continue;
+                    if (ImportAttachment(path, root, folder) is { } item) Attachments.Add(item);
                 }
-
-                var info = new FileInfo(path);
-                if (!info.Exists
-                    || Attachments.Any(a => string.Equals(a.SourcePath, path, StringComparison.OrdinalIgnoreCase)))
-                {
-                    continue;
-                }
-
-                Directory.CreateDirectory(attachDir);
-
-                var target = Path.Combine(attachDir, info.Name);
-                var index = 1;
-                while (File.Exists(target)
-                       && !string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
-                {
-                    target = Path.Combine(
-                        attachDir,
-                        $"{Path.GetFileNameWithoutExtension(info.Name)} ({index++}){info.Extension}");
-                }
-
-                if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
-                {
-                    File.Copy(path, target, overwrite: true);
-                }
-
-                // 统一走 AiDocumentReader：文本/表格/文档都能取到干净文本，
-                // 图片与二进制明确告知，绝不把字节流塞给模型
-                var outcome = AiDocumentReader.Read(target);
-                var isText = outcome.Ok;
-                var preview = outcome.Ok ? outcome.Text : null;
-
-                var kindText = outcome.Kind switch
-                {
-                    AiDocumentReader.Kind.Spreadsheet => "表格",
-                    AiDocumentReader.Kind.Document => "文档",
-                    AiDocumentReader.Kind.Text => "文本",
-                    AiDocumentReader.Kind.Image => "图片（不可读）",
-                    AiDocumentReader.Kind.Missing => "丢失",
-                    _ => "二进制（不可读）",
-                };
-
-                Attachments.Add(new AiAttachment
-                {
-                    SourcePath = path,
-                    WorkspaceFullPath = target,
-                    WorkspaceRelativePath = Path.GetRelativePath(root, target).Replace('\\', '/'),
-                    Name = info.Name,
-                    Size = new FileInfo(target).Length,
-                    TextPreview = preview,
-                    IsText = isText,
-                    KindText = kindText,
-                });
-
-                added++;
+                catch (Exception ex) { _shell.ShowToast("材料读取失败", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Caution); }
             }
-            catch (Exception ex)
-            {
-                _shell.ShowToast("附件添加失败", $"{Path.GetFileName(path)}：{ex.Message}", ControlAppearance.Caution);
-            }
+            StatusText = $"已添加 {Attachments.Count} 份材料";
+            SaveDraft();
         }
-
-        if (added > 0)
-        {
-            OnPropertyChanged(nameof(CanSend));
-            StatusText = $"已附加 {Attachments.Count} 个文件（已复制到工作区 _attachments/）";
-        }
+        catch (Exception ex) { _shell.ShowToast("无法添加材料", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Caution); }
     }
 
     [RelayCommand]
@@ -2251,22 +1635,6 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         }
     }
 
-    /// <summary>删除目录（尽力而为）。</summary>
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
-            {
-                Directory.Delete(path, true);
-            }
-        }
-        catch
-        {
-            // 目录被占用时忽略，不影响会话删除
-        }
-    }
-
     /// <summary>把附件拼进回传给模型的内容（含工作区相对路径，便于模型用 read_file 深读）。</summary>
     private static string BuildAttachmentBlock(IReadOnlyList<AiAttachment> items, string conversationRelative)
     {
@@ -2277,11 +1645,11 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
         var builder = new StringBuilder();
         builder.AppendLine($"本会话目录：{conversationRelative}（产出文件建议放这里）");
-        builder.AppendLine("【附件】用户拖入的文件已复制到工作区，可用 read_file 读取（下面是工作区相对路径）：");
+        builder.AppendLine("【附件】材料已复制到当前会话目录，可用 read_file 读取（下方为文件绝对路径，请直接使用）：");
 
         foreach (var item in items)
         {
-            builder.AppendLine($"- {item.Name}（{item.SizeText}）：{item.WorkspaceRelativePath}");
+            builder.AppendLine($"- {item.Name}（{item.SizeText}）：{item.WorkspaceFullPath}");
 
             if (item.TextPreview is not null)
             {
@@ -2662,18 +2030,8 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             snapshot = Conversations.Select(CloneForSave).ToList();
         }
 
-        // 文件 IO 放到后台，别拖慢流式输出
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                _store.SaveConversations(snapshot);
-            }
-            catch
-            {
-                // 保存失败不打断对话
-            }
-        });
+        // 合并等待中的快照并串行写盘，旧快照不会在新快照之后覆盖文件。
+        _store.QueueConversationsSave(snapshot);
     }
 
     private static AiConversation CloneForSave(AiConversation source) => new()
@@ -2682,6 +2040,8 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         Title = source.Title,
         UpdatedAt = source.UpdatedAt,
         StorageKey = source.StorageKey,
+        DraftText = source.DraftText,
+        DraftAttachments = source.DraftAttachments.ToList(),
         Messages = source.Messages.Select(m => new AiMessage
         {
             Role = m.Role,

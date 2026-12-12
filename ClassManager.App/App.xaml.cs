@@ -110,6 +110,9 @@ public partial class App : Application
     /// <inheritdoc />
     protected override void OnExit(ExitEventArgs e)
     {
+        // 退出前等候后台快照落盘，避免最后一段回复仍在保存队列中。
+        AppServices.PageProvider?.SaveAiDraft();
+        AppServices.AiStore?.FlushAsync().GetAwaiter().GetResult();
         AppServices.SingleInstance?.Dispose();
         base.OnExit(e);
     }

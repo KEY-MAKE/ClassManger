@@ -15,6 +15,40 @@ public sealed class AiStore
     };
 
     private readonly string _dir;
+    private readonly object _queueLock = new();
+    private readonly object _writeLock = new();
+    private IReadOnlyCollection<AiConversation>? _pendingSnapshot;
+    private Task? _saveWorker;
+
+    /// <summary>调用方传入独立快照；合并等待中的保存，保证磁盘最后总是最新版本。</summary>
+    public void QueueConversationsSave(IReadOnlyCollection<AiConversation> snapshot)
+    {
+        lock (_queueLock)
+        {
+            _pendingSnapshot = snapshot;
+            _saveWorker ??= Task.Run(DrainSaves);
+        }
+    }
+
+    public Task FlushAsync()
+    {
+        lock (_queueLock) return _saveWorker ?? Task.CompletedTask;
+    }
+
+    private void DrainSaves()
+    {
+        while (true)
+        {
+            IReadOnlyCollection<AiConversation>? snapshot;
+            lock (_queueLock)
+            {
+                snapshot = _pendingSnapshot;
+                _pendingSnapshot = null;
+                if (snapshot is null) { _saveWorker = null; return; }
+            }
+            SaveConversations(snapshot);
+        }
+    }
 
     /// <param name="baseDirectory">存储目录；传 null 用 <c>%AppData%\ClassManager</c>（测试可注入临时目录）。</param>
     public AiStore(string? baseDirectory = null)
@@ -128,6 +162,11 @@ public sealed class AiStore
 
     /// <summary>保存全部会话。</summary>
     public bool SaveConversations(IReadOnlyCollection<AiConversation> conversations)
+    {
+        lock (_writeLock) return SaveConversationsCore(conversations);
+    }
+
+    private bool SaveConversationsCore(IReadOnlyCollection<AiConversation> conversations)
     {
         try
         {

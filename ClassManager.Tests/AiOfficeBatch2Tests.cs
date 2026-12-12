@@ -255,11 +255,11 @@ public class AiOfficeBatch2Tests : IDisposable
     public void Status_bar_shows_local_then_networked_and_call_counter()
     {
         Assert.Equal(
-            "本地 · 高三(2)班 · 本轮 0/20 次调用 · 未联网",
+            "高三(2)班 · 本轮 0/20 次请求 · 未使用网页检索",
             AiOfficeViewModel.ComposeStatusBarText(false, "高三(2)班", 0, 20));
 
         Assert.Equal(
-            "联网 · 高三(2)班 · 本轮 3/20 次调用 · 已联网",
+            "高三(2)班 · 本轮 3/20 次请求 · 已使用网页检索",
             AiOfficeViewModel.ComposeStatusBarText(true, "高三(2)班", 3, 20));
     }
 
@@ -269,14 +269,14 @@ public class AiOfficeBatch2Tests : IDisposable
         // 「吸顶常驻」是布局约束：计划条必须在 ScrollViewer 之外，滚动消息才带不走它。
         var xaml = File.ReadAllText(LocatePageXaml());
 
-        var scrollEnd = xaml.IndexOf("</ScrollViewer>", StringComparison.Ordinal);
+        var scrollEnd = xaml.IndexOf("</ListBox>", xaml.IndexOf("x:Name=\"MessageList\"", StringComparison.Ordinal), StringComparison.Ordinal);
         var planBar = xaml.IndexOf("{Binding PlanSteps}", StringComparison.Ordinal);
 
-        Assert.True(scrollEnd > 0, "页面里找不到消息 ScrollViewer");
+        Assert.True(scrollEnd > 0, "页面里找不到消息列表");
         Assert.True(planBar > scrollEnd, "计划条必须在 ScrollViewer 之外，否则会跟着消息滚走");
 
-        // 高度限制在 3 行左右，步骤再多也不会把输入框挤走
-        Assert.Contains("MaxHeight=\"54\"", xaml, StringComparison.Ordinal);
+        // 完整步骤可展开滚动，不再直接裁掉后面的计划项。
+        Assert.Contains("MaxHeight=\"130\"", xaml, StringComparison.Ordinal);
     }
 
     private static string LocatePageXaml()

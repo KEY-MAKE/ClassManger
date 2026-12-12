@@ -83,6 +83,8 @@ public sealed partial class AiConversation : ObservableObject
     private string _title = "新对话";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdatedText))]
+    [NotifyPropertyChangedFor(nameof(DateGroup))]
     private DateTime _updatedAt = DateTime.Now;
 
     /// <summary>是否为「就地重命名」状态（不持久化）。</summary>
@@ -97,6 +99,15 @@ public sealed partial class AiConversation : ObservableObject
 
     [ObservableProperty]
     private List<AiMessage> _messages = new();
+
+    /// <summary>每个会话独立保存未发送的输入，不进入模型上下文。</summary>
+    public string DraftText { get; set; } = string.Empty;
+
+    public List<AiAttachment> DraftAttachments { get; set; } = new();
+
+    [JsonIgnore]
+    public string DateGroup => UpdatedAt.Date == DateTime.Today ? "今天"
+        : UpdatedAt.Date >= DateTime.Today.AddDays(-6) ? "近七天" : "更早";
 
     private string _storageKey = string.Empty;
 

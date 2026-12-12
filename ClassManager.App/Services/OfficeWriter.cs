@@ -125,6 +125,7 @@ public sealed class OfficeWriter
         """;
 
     private static string? _scriptPath;
+    private static readonly SemaphoreSlim ScriptLock = new(1, 1);
 
     /// <summary>生成 Word 文档（内容用 Markdown 写）。</summary>
     public static Task<string> WriteDocxAsync(string engineRoot, string markdown, string outputPath, CancellationToken ct)
@@ -148,16 +149,22 @@ public sealed class OfficeWriter
             return $"内置 Python 运行时不存在：{python}（请先在「评讲课件」里触发一次引擎解压）";
         }
 
-        var script = _scriptPath;
-
-        if (script is null || !File.Exists(script))
+        string script;
+        await ScriptLock.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            var dir = Path.Combine(Path.GetTempPath(), "cm_office_gen");
-            Directory.CreateDirectory(dir);
-            script = Path.Combine(dir, "office_gen.py");
-            await File.WriteAllTextAsync(script, Script, new UTF8Encoding(false), ct).ConfigureAwait(false);
-            _scriptPath = script;
+            if (_scriptPath is null || !File.Exists(_scriptPath))
+            {
+                // 多个任务不能同时截断同一份脚本；每进程独立，初始化完成后才发布路径。
+                var dir = Path.Combine(Path.GetTempPath(), "cm_office_gen", Environment.ProcessId.ToString());
+                Directory.CreateDirectory(dir);
+                var target = Path.Combine(dir, "office_gen.py");
+                await File.WriteAllTextAsync(target, Script, new UTF8Encoding(false), ct).ConfigureAwait(false);
+                _scriptPath = target;
+            }
+            script = _scriptPath;
         }
+        finally { ScriptLock.Release(); }
 
         var source = Path.Combine(Path.GetTempPath(), $"cm_office_src_{Guid.NewGuid():N}.md");
         await File.WriteAllTextAsync(source, markdown, new UTF8Encoding(false), ct).ConfigureAwait(false);
@@ -193,6 +200,11 @@ public sealed class OfficeWriter
                 return "无法启动内置 Python。";
             }
 
+            using var cancellation = ct.Register(() =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            });
+
             var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
             var stderrTask = process.StandardError.ReadToEndAsync(ct);
 
@@ -216,6 +228,7 @@ public sealed class OfficeWriter
             var name = mode == "docx" ? "Word 文档" : "PPT";
             return $"已生成{name}：{outputPath}（{size:N0} 字节）{stdout.Trim()}";
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             return $"生成 {mode} 失败：{ex.Message}";

@@ -19,6 +19,8 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
     /// </summary>
     private AiOfficeViewModel? _aiOfficeViewModel;
 
+    public void SaveAiDraft() => _aiOfficeViewModel?.SaveDraft();
+
     /// <summary>
     /// PDF 转 Word 的 ViewModel 缓存。
     /// <para>
