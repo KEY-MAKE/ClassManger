@@ -1,14 +1,14 @@
 {
-  "version": "0.67",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
+  "version": "0.68",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.68/ClassManager.App.exe",
   "size": 83503568,
-  "sha256": "b961c5fb8522aa7bffeeb88d5664cf90817825854e2ef0ff196ad50b62ca7b4b",
-  "notes": "feat(ai办公): 0.67 — 三栏布局（会话/消息/对话成果）+ 成果面板内嵌预览 + 产物卡；滚动跟随与中文输入法兼容",
+  "sha256": "5f91b7a281ecca3e42a8e033206db97ae0e607cbab2b0df91a4a73b4f6d15b5a",
+  "notes": "fix(ai): 0.68 补充 — 按官方价格重排 11 个模型消耗档位 + 凭据不再落盘缓存\r\n\r\n- credentials.enc 重建：Agents-A1/Sage-A1.5/Sage-S2.1-Flash/Sage-A1.5-Taiyi/intern-s2/Atria-Dawn 低消耗，\r\n  intern-decision-4b（新增）/qwen3.8-27b 中消耗，deepseek-v4.1-flash-1017/glm-5.3/kimi-k3.1-pro 高消耗；\r\n  note 统一改成「输入 X / 输出 Y · 上下文 ... · 类型」的客观价格信息，model 字段保持 deepseek 不变\r\n- AiCredentialVault：删掉 ai-credentials.remote.json 读写，Gist 结果只放内存；\r\n  读取优先级改为 用户自填 → 本次运行远程 → 内置\r\n- 启动与退出各清一次旧版本残留缓存，只删写死的单一路径并校验文件名，用户自填凭据不动\r\n- 用户已自填 key 时跳过远程拉取（优先级最高），拉取失败静默回退内置",
   "publishedAt": "2026-12-12",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.68/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.68/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.68/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
