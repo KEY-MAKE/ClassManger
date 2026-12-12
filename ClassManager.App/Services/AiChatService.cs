@@ -232,7 +232,7 @@ public sealed class AiChatService : IAiChatService
     /// <para>
     /// 启动时由 <c>App</c> 在主窗口显示之后 fire-and-forget 调用，
     /// 所有异常都吞掉：断网、超时、token 失效只意味着「这次没换到新 key」，
-    /// 继续用本机缓存或内置凭据即可，绝不能让 AI 功能不可用。
+    /// 继续用内置凭据即可，绝不能让 AI 功能不可用。拉到的结果只留在内存，不写盘。
     /// </para>
     /// </summary>
     public async Task RefreshRemoteCredentialsAsync()
@@ -1096,8 +1096,8 @@ public sealed class AiChatService : IAiChatService
     private static AiCredentials LoadCredentials()
     {
         // 凭据来源有三层（细节都在 AiCredentialVault 里，这里只管拿结果）：
-        //   ① %AppData%\ClassManager\ai-credentials.remote.json（远程缓存，24 小时内有效）
-        //   ② %AppData%\ClassManager\ai-credentials.json（用户自填，明文）
+        //   ① %AppData%\ClassManager\ai-credentials.json（用户自填，明文，优先级最高）
+        //   ② 本次运行从 Gist 拉到的凭据（只在内存里，不落盘）
         //   ③ 程序内置的凭据（credentials.enc）
         var json = AiCredentialVault.ReadJson();
 

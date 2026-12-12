@@ -770,7 +770,7 @@ async function onPush(mode) {
       line('新密文', cipherText.length + ' 字符'),
       line('旧内容', remote.contentLength + ' 字符（' + remote.note + '）'),
       '',
-      '<span class="k">软件侧：启动时后台拉取 → 解密 → 写本机缓存（24 小时内不重复拉）。</span>'
+      '<span class="k">软件侧：启动时后台拉取 → 解密 → 只放内存（不落盘，关闭软件即清）。</span>'
     ]);
   } catch (ex) {
     status('err', ['<span class="r">' + esc(ex.message) + '</span>']);
@@ -1076,7 +1076,7 @@ async function persistKeys(nextKeys, mode) {
     line('新密文', cipherText.length + ' 字符'),
     line('模型', merged.model + '（目录 ' + merged.models.length + ' 项，未改动）'),
     '',
-    '<span class="k">软件侧：下次拉取时生效（本机缓存 24 小时内不重复拉）。</span>'
+    '<span class="k">软件侧：下次启动时生效（每次启动都重新拉，本机不留缓存）。</span>'
   ]);
 }
 

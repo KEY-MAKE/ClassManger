@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,7 +14,8 @@ namespace ClassManager.App.Services;
 /// 远程凭据（私有 Gist）配置。
 /// <para>
 /// 开发者换 key 时不用重新发版：本地网页工具把新凭据加密后推到私有 Gist，
-/// 每台机器启动时后台拉一次、解密、落到本机缓存，下一次（以及本次）就用新 key。
+/// 每台机器启动时后台拉一次、解密、只放进内存供本次运行使用 ——
+/// 用户要求 key 不在本地缓存，所以任何情况下都不落盘。
 /// </para>
 /// </summary>
 public sealed class RemoteConfig
@@ -41,7 +40,7 @@ public sealed class RemoteConfig
 }
 
 /// <summary>
-/// AI 凭据仓库：按「远程缓存 → 用户自填 → 内置」的优先级读取配置。
+/// AI 凭据仓库：按「用户自填 → 本次运行拉到的远程（仅内存）→ 内置」的优先级读取配置。
 /// </summary>
 public static class AiCredentialVault
 {
@@ -62,8 +61,16 @@ public static class AiCredentialVault
     /// <summary>远程拉取的超时。启动时后台跑，卡住也不能拖太久。</summary>
     private static readonly TimeSpan RemoteTimeout = TimeSpan.FromSeconds(10);
 
-    /// <summary>远程缓存的保质期：超过就重拉（开发者换 key 后最多一天生效）。</summary>
-    private static readonly TimeSpan RemoteCacheMaxAge = TimeSpan.FromHours(24);
+    /// <summary>旧版本留下的本机缓存文件名（只用于退出时清理，不再读也不再写）。</summary>
+    private const string LegacyRemoteCacheFileName = "ai-credentials.remote.json";
+
+    private static readonly object RemoteMemoryGate = new();
+
+    /// <summary>
+    /// 远程凭据只活在本进程内存里 —— 写过盘就等于把 key 缓存在本机，
+    /// 用户明确要求「不落盘、每次启动在线解析、关闭即清」，所以这个字段是唯一载体。
+    /// </summary>
+    private static string? _remoteJsonInMemory;
 
     private static readonly HttpClient RemoteHttp = CreateRemoteHttpClient();
 
@@ -75,24 +82,17 @@ public static class AiCredentialVault
     /// <summary>用户自填的凭据路径（明文，只在用户自己机器上）。</summary>
     public static string UserCredentialPath => Path.Combine(ConfigDirectory, "ai-credentials.json");
 
-    /// <summary>远程拉取的临时缓存（解密后的 JSON，只有本机这个用户能读）。</summary>
-    public static string RemoteCachePath => Path.Combine(ConfigDirectory, "ai-credentials.remote.json");
+    /// <summary>旧版本远程缓存的文件路径（只在退出时按这个固定路径清理）。</summary>
+    public static string RemoteCachePath => Path.Combine(ConfigDirectory, LegacyRemoteCacheFileName);
 
     /// <summary>
-    /// 读取凭据 JSON 文本（按 远程缓存 → 用户自填 → 内置 的优先级）。
+    /// 读取凭据 JSON 文本（按 用户自填 → 本次运行拉到的远程 → 内置 的优先级）。
+    /// <para>远程凭据不落盘，只有启动时拉成功过才会存在于内存里。</para>
     /// <para>返回 null 表示三条路都拿不到。</para>
     /// </summary>
     public static string? ReadJson()
     {
-        // ① 远程缓存：开发者刚推的新 key 在这里
-        var cached = ReadRemoteCache();
-
-        if (cached is not null)
-        {
-            return cached;
-        }
-
-        // ② 用户自填优先
+        // ① 用户自填优先（用户自己的 key 永远最高优先级）
         try
         {
             if (File.Exists(UserCredentialPath))
@@ -107,30 +107,26 @@ public static class AiCredentialVault
         }
         catch
         {
-            // 读不了就退到内置
+            // 读不了就往下退
+        }
+
+        // ② 本次运行从 Gist 拉到的凭据（只在内存里）
+        var remote = Volatile.Read(ref _remoteJsonInMemory);
+
+        if (!string.IsNullOrWhiteSpace(remote))
+        {
+            return remote;
         }
 
         // ③ 内置密文
         return ReadBuiltinJson();
     }
 
-    /// <summary>凭据来源（界面提示用）：remote / user / builtin / none。</summary>
+    /// <summary>凭据来源（界面提示用）：user / remote / builtin / none。</summary>
     public static string Source
     {
         get
         {
-            try
-            {
-                if (ReadRemoteCache() is not null)
-                {
-                    return "remote";
-                }
-            }
-            catch
-            {
-                // 忽略
-            }
-
             try
             {
                 if (File.Exists(UserCredentialPath)
@@ -142,6 +138,11 @@ public static class AiCredentialVault
             catch
             {
                 // 忽略
+            }
+
+            if (!string.IsNullOrWhiteSpace(Volatile.Read(ref _remoteJsonInMemory)))
+            {
+                return "remote";
             }
 
             return ReadEmbedded() is null ? "none" : "builtin";
@@ -172,25 +173,87 @@ public static class AiCredentialVault
         }
     }
 
-    /// <summary>删掉远程缓存（下次启动重新拉，或彻底回到内置）。</summary>
+    /// <summary>
+    /// 清掉本次运行内存里的远程凭据。
+    /// </summary>
     public static void ClearRemoteCache()
     {
-        TryDeleteFile(RemoteCachePath);
+        lock (RemoteMemoryGate)
+        {
+            _remoteJsonInMemory = null;
+        }
     }
 
     /// <summary>
-    /// 从私有 Gist 拉一次凭据并写本机缓存。
+    /// 删掉旧版本留在本机的远程缓存文件（兼容残留），并清空内存里的远程凭据。
     /// <para>
-    /// 全流程失败都静默返回 false（断网、超时、token 过期、内容损坏都是常态，
-    /// 不能因此让 AI 功能挂掉 —— 调用方继续用缓存或内置密文）。
+    /// 只删这一个写死的路径，且必须校验文件名完全相等 —— 这个项目有过误删用户目录的事故，
+    /// 绝不允许通配符或递归删除。
     /// </para>
     /// </summary>
-    /// <returns>true 表示拉到了合法凭据并已写入缓存。</returns>
+    /// <returns>true 表示确实删掉了一个残留文件。</returns>
+    public static bool PurgeLegacyRemoteCache()
+    {
+        ClearRemoteCache();
+
+        try
+        {
+            var path = RemoteCachePath;
+
+            // 双重校验：文件名必须完全相等，目录必须是本程序的配置目录
+            if (!string.Equals(
+                    Path.GetFileName(path),
+                    LegacyRemoteCacheFileName,
+                    StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.Equals(
+                    Path.GetFullPath(Path.GetDirectoryName(path)!).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(ConfigDirectory).TrimEnd(Path.DirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            // 删不掉就算了：反正已经不再读写它，也不影响功能
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 从私有 Gist 拉一次凭据，成功后只放在内存里供本次运行使用。
+    /// <para>
+    /// 用户自己填了 key 就直接跳过（他的优先级最高，没必要也不该去拉远程）。
+    /// </para>
+    /// <para>
+    /// 全流程失败都静默返回 false（断网、超时、token 过期、内容损坏都是常态，
+    /// 不能因此让 AI 功能挂掉 —— 调用方继续用内置密文）。
+    /// </para>
+    /// </summary>
+    /// <returns>true 表示拉到了合法凭据并已放进内存。</returns>
     public static async Task<bool> RefreshFromRemoteAsync(CancellationToken ct = default)
     {
         try
         {
-            // 只看内置那份配置：它带着 remote（gistId/token），缓存里刻意不带，避免 token 进 Gist
+            // 用户自填的就别打扰远程了
+            if (HasUserJson())
+            {
+                return false;
+            }
+
+            // 只看内置那份配置：它带着 remote（gistId/token），拉回来的内容刻意不带，避免 token 进 Gist
             var remote = Parse(ReadBuiltinJson())?.Remote;
 
             if (remote is null || !remote.IsUsable)
@@ -217,11 +280,30 @@ public static class AiCredentialVault
                 return false;
             }
 
-            return WriteRemoteCache(json);
+            lock (RemoteMemoryGate)
+            {
+                _remoteJsonInMemory = json;
+            }
+
+            return true;
         }
         catch
         {
-            // 超时/断网/取消/格式错误：一律静默回退
+            // 超时/断网/取消/格式错误：一律静默回退到内置
+            return false;
+        }
+    }
+
+    /// <summary>用户是否已经填了自己的 key（填了就不该被远程覆盖）。</summary>
+    private static bool HasUserJson()
+    {
+        try
+        {
+            return File.Exists(UserCredentialPath)
+                   && new FileInfo(UserCredentialPath).Length > 2;
+        }
+        catch
+        {
             return false;
         }
     }
@@ -327,117 +409,6 @@ public static class AiCredentialVault
         catch
         {
             return null;
-        }
-    }
-
-    /// <summary>
-    /// 读远程缓存（含时间戳）。
-    /// <para>
-    /// 内容坏了（JSON 不合法 / 解不出 keys / 时间戳异常）就删掉并返回 null —— 这正是
-    /// 「缓存坏了必须能自动回退内置」的开关，不然老师会卡在一个永远修不好的坏文件上。
-    /// </para>
-    /// </summary>
-    private static string? ReadRemoteCache()
-    {
-        var path = RemoteCachePath;
-
-        try
-        {
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-
-            var text = File.ReadAllText(path, Encoding.UTF8);
-
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                TryDeleteFile(path);
-                return null;
-            }
-
-            using var doc = JsonDocument.Parse(text);
-            var root = doc.RootElement;
-
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("fetchedAt", out var fetchedElement)
-                || !fetchedElement.TryGetDateTimeOffset(out var fetchedAt))
-            {
-                TryDeleteFile(path);
-                return null;
-            }
-
-            var now = DateTimeOffset.UtcNow;
-
-            // 过期，或者时间戳在未来（系统时间被人改过）→ 都当坏缓存处理
-            if (now - fetchedAt > RemoteCacheMaxAge || fetchedAt - now > TimeSpan.FromMinutes(5))
-            {
-                TryDeleteFile(path);
-                return null;
-            }
-
-            if (!root.TryGetProperty("json", out var jsonElement)
-                || jsonElement.ValueKind != JsonValueKind.String)
-            {
-                TryDeleteFile(path);
-                return null;
-            }
-
-            var json = jsonElement.GetString();
-            var credentials = Parse(json);
-
-            if (credentials is null || credentials.Keys.Count == 0)
-            {
-                TryDeleteFile(path);
-                return null;
-            }
-
-            return json;
-        }
-        catch
-        {
-            TryDeleteFile(path);
-            return null;
-        }
-    }
-
-    private static bool WriteRemoteCache(string json)
-    {
-        try
-        {
-            Directory.CreateDirectory(ConfigDirectory);
-
-            var wrapper = new JsonObject
-            {
-                ["fetchedAt"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-                ["json"] = json,
-            };
-
-            // 先写临时文件再替换：写一半断电不会留下半个 JSON 把老师卡死
-            var temp = RemoteCachePath + ".tmp";
-            File.WriteAllText(temp, wrapper.ToJsonString(), new UTF8Encoding(false));
-            File.Move(temp, RemoteCachePath, overwrite: true);
-
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 删不掉就算了（下次还会再判一次）
         }
     }
 

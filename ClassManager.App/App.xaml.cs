@@ -29,6 +29,17 @@ public partial class App : Application
 
         InstallCrashGuards();
 
+        // 0) key 不在本地留缓存：启动先清掉老版本可能残留的远程凭据文件（固定单一路径），
+        //    本次运行改为在线拉 Gist、只放内存。用户自填的 ai-credentials.json 不动。
+        try
+        {
+            AiCredentialVault.PurgeLegacyRemoteCache();
+        }
+        catch
+        {
+            // 清理失败不影响启动
+        }
+
         // 0) `--import <文件>` 需进入 UI（导入后停在主界面），不属于「处理完即退出」的命令
         _importOnStart = ResolveImportPath(e.Args);
 
@@ -113,6 +124,18 @@ public partial class App : Application
         // 退出前等候后台快照落盘，避免最后一段回复仍在保存队列中。
         AppServices.PageProvider?.SaveAiDraft();
         AppServices.AiStore?.FlushAsync().GetAwaiter().GetResult();
+
+        // 关闭即清：删掉旧版本可能残留的远程凭据缓存（只删这一个固定路径），
+        // 用户自填的 ai-credentials.json 绝不在这里动。
+        try
+        {
+            AiCredentialVault.PurgeLegacyRemoteCache();
+        }
+        catch
+        {
+            // 清理失败不影响退出
+        }
+
         AppServices.SingleInstance?.Dispose();
         base.OnExit(e);
     }
@@ -229,7 +252,7 @@ public partial class App : Application
         _ = viewModel.RestoreLastRosterAsync();
 
         // 远程凭据（开发者私有 Gist）：主窗口显示后再后台拉，绝不阻塞启动。
-        // 拉到就换成最新 key，拉不到（断网/超时/token 失效）就用本机缓存或内置密文，
+        // 拉到就换成最新 key（只放内存），拉不到（断网/超时/token 失效）就用内置密文，
         // 所以这里 fire-and-forget，不 await、不提示、不影响任何本地功能。
         _ = Task.Run(async () =>
         {
