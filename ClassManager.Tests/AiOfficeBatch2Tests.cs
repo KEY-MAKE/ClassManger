@@ -254,13 +254,14 @@ public class AiOfficeBatch2Tests : IDisposable
     [Fact]
     public void Status_bar_shows_local_then_networked_and_call_counter()
     {
+        // 0.68：请求次数只计数，不再有「/20」这种分母（上限已删除）。
         Assert.Equal(
-            "高三(2)班 · 本轮 0/20 次请求 · 未使用网页检索",
-            AiOfficeViewModel.ComposeStatusBarText(false, "高三(2)班", 0, 20));
+            "高三(2)班 · 本轮 0 次请求 · 未使用网页检索",
+            AiOfficeViewModel.ComposeStatusBarText(false, "高三(2)班", 0));
 
         Assert.Equal(
-            "高三(2)班 · 本轮 3/20 次请求 · 已使用网页检索",
-            AiOfficeViewModel.ComposeStatusBarText(true, "高三(2)班", 3, 20));
+            "高三(2)班 · 本轮 3 次请求 · 已使用网页检索",
+            AiOfficeViewModel.ComposeStatusBarText(true, "高三(2)班", 3));
     }
 
     [Fact]

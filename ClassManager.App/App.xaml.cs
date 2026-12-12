@@ -794,23 +794,19 @@ public partial class App : Application
             var history = new List<AiMessage> { new() { Role = "user", Content = prompt } };
             var specs = withTools ? AiFileTools.Specs : Array.Empty<AiToolSpec>();
 
-            // 完整 agent 循环：工具结果回灌给模型，最多 4 轮
+            // 完整 agent 循环：工具结果回灌给模型，不设轮次上限（模型不再调工具才结束）
             var totalPrompt = 0L;
             var totalCompletion = 0L;
-            AiTurnResult? last = null;
-
-            var continuations = 0;
+            var anomalyRetries = 0;
             var round = 0;
 
-            while (round < 12)
+            while (true)
             {
                 round++;
                 var result = AppServices.Ai
                     .CompleteAsync(history, specs, new ConsoleAiStream(), CancellationToken.None)
                     .GetAwaiter()
                     .GetResult();
-
-                last = result;
 
                 if (!result.Ok)
                 {
@@ -839,8 +835,9 @@ public partial class App : Application
                                    || result.ReasoningOnly
                                    || result.MarkerLoop;
 
-                    if (abnormal && round < 8)
+                    if (abnormal && anomalyRetries < 8)
                     {
+                        anomalyRetries++;
                         ConsoleHost.WriteLine(string.Empty);
                         ConsoleHost.WriteLine(result.MarkerLoop
                             ? "  ⚠ 模型陷入重复输出内部标记的循环，重试…"
@@ -906,26 +903,9 @@ public partial class App : Application
                     });
                 }
 
-                // 轮次用尽但还在调工具 → 自动续跑（与 GUI 的 AiOfficeViewModel 同一套逻辑）
-                if (round >= 12 && continuations < 2)
-                {
-                    continuations++;
-                    round = 0;
-
-                    history.Add(new AiMessage
-                    {
-                        Role = "user",
-                        Content = "请继续完成剩下的工作，直到全部做完再汇报。",
-                    });
-
-                    ConsoleHost.WriteLine("  ⚠ 工具轮次用尽，正在自动续跑…");
-                    continue;
-                }
+                // 不再有「轮次用尽自动续跑」：循环本身没有轮次上限，
+                // 只有模型不再调工具（在上面就 return 了）或异常才会走到这里继续下一轮。
             }
-
-            ConsoleHost.WriteLine(string.Empty);
-            ConsoleHost.WriteLine($"达到最大轮数，最后一轮正文 {last?.Content.Length ?? 0} 字。");
-            return ExitCodes.Ok;
         }
         catch (Exception ex)
         {

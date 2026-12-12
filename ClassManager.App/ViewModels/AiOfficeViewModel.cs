@@ -19,22 +19,9 @@ namespace ClassManager.App.ViewModels;
 /// <summary>AI 办公页 ViewModel：多会话、流式对话、本地文件工具（工作区沙箱 + 写前确认）。</summary>
 public sealed partial class AiOfficeViewModel : ObservableObject
 {
-    /// <summary>
-    /// 单次任务最多几轮工具调用。
-    /// <para>
-    /// 原来是 12，配上 2 次自动续跑 = 一次任务最多 36 轮模型调用；
-    /// 每轮还带完整历史，token 消耗非常可观（用户反馈「不用的时候 key 也在掉」）。
-    /// 收到 6 轮已经够绝大多数任务用，超了就提示用户说「继续」。
-    /// </para>
-    /// </summary>
-    private const int MaxToolRounds = 6;
-
-    /// <summary>
-    /// 轮次用尽时允许自动续跑的次数。上一轮还在调工具说明任务没干完，
-    /// 不该在这里硬生生截断——这正是「莫名其妙报任务完成」的另一个来源。
-    /// </summary>
-    /// <summary>自动续跑次数（原来 2，太容易把 token 烧掉，收成 1）。</summary>
-    private const int MaxAutoContinuations = 1;
+    // 任务不再有轮次上限、也没有请求次数上限：模型调到不再调工具为止，
+    // 中间不打断（长任务本来就要几十轮）。退出的安全网只有三条：
+    // ① 模型不再调工具（说完了）② 用户点「停止」（CancellationToken）③ 异常捕获。
 
     /// <summary>
     /// 连续异常（输出被截断 / DSML 泄漏）的最大纠错重试次数。
@@ -57,15 +44,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     /// </summary>
     private readonly List<AiMessage> _artifacts = new();
 
-    /// <summary>
-    /// 一次任务的硬预算：不管模型怎么绕，最多调这么多次。
-    /// 没有这层兜底时，工具反复失败会一直续跑，用户以为"没在用"其实在后台烧 token。
-    /// 只按**次数**兜底，不按时长 —— 长任务（大表格、逐页 OCR、批量转换）本来就慢，
-    /// 不该被时间掐断；用户随时可以自己点「停止」。
-    /// </summary>
-    private const int MaxApiCallsPerTask = 20;
-
-    /// <summary>本次任务已经发了几次模型请求（状态条上的 3/20）。</summary>
+    /// <summary>本次任务已经发了几次模型请求（只计数，不设上限）。</summary>
     private int _taskApiCalls;
 
     /// <summary>本次任务是否调用过联网工具（状态条上的「本地 / 联网」）。</summary>
@@ -80,13 +59,13 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     public string PlanProgressText =>
         $"{PlanSteps.Count(s => s.State == PlanStep.StateDone)}/{PlanSteps.Count}";
 
-    /// <summary>状态条文字：本地 · 高三(2)班 · 本轮 3/20 次调用 · 未联网。</summary>
+    /// <summary>状态条文字：本地 · 高三(2)班 · 本轮 3 次请求 · 未联网。</summary>
     public string StatusBarText =>
-        ComposeStatusBarText(_taskNetworked, WorkspaceName, _taskApiCalls, MaxApiCallsPerTask);
+        ComposeStatusBarText(_taskNetworked, WorkspaceName, _taskApiCalls);
 
-    /// <summary>状态条文案（纯函数，便于单测）。</summary>
-    public static string ComposeStatusBarText(bool networked, string workspaceName, int calls, int maxCalls) =>
-        $"{workspaceName} · 本轮 {calls}/{maxCalls} 次请求 · {(networked ? "已使用网页检索" : "未使用网页检索")}";
+    /// <summary>状态条文案（纯函数，便于单测）。请求次数只记数，不带分母。</summary>
+    public static string ComposeStatusBarText(bool networked, string workspaceName, int calls) =>
+        $"{workspaceName} · 本轮 {calls} 次请求 · {(networked ? "已使用网页检索" : "未使用网页检索")}";
 
 
     /// <summary>工作区目录名（只显示最后一级，全路径太长会把状态条撑爆）。</summary>
@@ -1170,37 +1149,17 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         try
         {
             var anomalyRetries = 0;
-            var finishedNormally = false;
-            var continuations = 0;
-            var round = 0;
 
-            // 一次任务的硬预算：不管模型怎么绕，最多调这么多次。
-            // 没有这层兜底时，工具反复失败会一直续跑，用户以为"没在用"其实在后台烧 token。
-            // 只按**次数**兜底，不按时长 —— 长任务（大表格、逐页 OCR、批量转换）本来就慢，
-            // 不该被时间掐断；用户随时可以自己点「停止」。
+            // 请求次数只用于状态条显示，不设上限：任务该跑几轮就跑几轮，
+            // 不再按次数/轮次掐断（长任务被截断是用户投诉最多的问题）。
             _taskApiCalls = 0;
             _taskNetworked = false;
             ResetPlan();
             RefreshStatusBar();
 
-            while (round < MaxToolRounds)
+            while (true)
             {
-                // 请求次数上限
-                if (_taskApiCalls >= MaxApiCallsPerTask)
-                {
-                    StatusText = "本次任务请求次数已达上限";
-                    Messages.Add(new ChatItem
-                    {
-                        Role = "tool",
-                        Content = "（本次任务已发满 20 次模型请求，自动停止。需要的话说「继续」。）",
-                    });
-
-                    finishedNormally = true;
-                    break;
-                }
-
                 _taskApiCalls++;
-                round++;
                 RefreshStatusBar();
                 token.ThrowIfCancellationRequested();
 
@@ -1290,7 +1249,6 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                             // 弹窗失败也不能让任务卡住
                         }
 
-                        finishedNormally = true;
                         break;
                     }
 
@@ -1308,7 +1266,6 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                         "AI 请求失败",
                         AiErrorPhrases.Humanize(result.Error ?? "未知错误", brief: true),
                         ControlAppearance.Danger);
-                    finishedNormally = true;
                     break;
                 }
 
@@ -1356,7 +1313,6 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     if (!abnormal)
                     {
                         StatusText = "完成";
-                        finishedNormally = true;
                         break;
                     }
 
@@ -1375,7 +1331,6 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                                         : "模型输出连续多次被长度限制截断，已停止。可以把任务拆小一点再试。",
                         });
                         Persist();
-                        finishedNormally = true;
                         break;
                     }
 
@@ -1480,41 +1435,10 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     Persist();
                 }
 
-                // 轮次用尽，但上一轮还在调工具 → 说明任务没干完，自动续跑，
-                // 而不是硬生生结束让用户以为「任务完成」。
-                if (round >= MaxToolRounds && continuations < MaxAutoContinuations)
-                {
-                    continuations++;
-                    round = 0;
-
-                    _history.Add(new AiMessage
-                    {
-                        Role = "user",
-                        Content = "请继续完成剩下的工作，直到全部做完再汇报。",
-                    });
-
-                    Messages.Add(new ChatItem { Role = "tool", Content = "（工具轮次用尽，正在自动续跑…）" });
-                    StatusText = "正在自动续跑…";
-                    Persist();
-
-                    await Task.Delay(600, token).ConfigureAwait(true);
-                    continue;
-                }
-
                 StatusText = "模型正在继续…";
 
                 // 轮次之间稍作停顿，避免连续请求把通道打到限流
                 await Task.Delay(1200, token).ConfigureAwait(true);
-            }
-
-            if (!finishedNormally)
-            {
-                StatusText = "达到工具轮次上限";
-                Messages.Add(new ChatItem
-                {
-                    Role = "tool",
-                    Content = "（已达到本轮工具调用次数上限，任务可能还没做完。你可以说「继续」让我接着做。）",
-                });
             }
 
             FinishPlan();

@@ -125,7 +125,7 @@
                     </Button>
                     <TextBlock Grid.Column="1" Text="{Binding SelectedConversation.Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip="{Binding SelectedConversation.Title}"/>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Label" Width="158" FontSize="12" Margin="0,0,8,0" IsEnabled="{Binding CanSwitchConversation}" ToolTip="{Binding ModelBadgeText}" AutomationProperties.Name="AI 模型">
+                        <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" DisplayMemberPath="Display" Width="230" FontSize="12" Margin="0,0,8,0" IsEnabled="{Binding CanSwitchConversation}" ToolTip="{Binding ModelBadgeText}" AutomationProperties.Name="AI 模型">
                             <ComboBox.ItemContainerStyle>
                                 <Style TargetType="ComboBoxItem">
                                     <Setter Property="ToolTip" Value="{Binding Note}"/>
