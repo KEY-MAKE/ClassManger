@@ -1,14 +1,14 @@
 {
-  "version": "0.66",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
-  "size": 83265983,
-  "sha256": "4ae1d48c93d77902708adf690a458db155c2353ef9c5e99cd6373c7d74d0b019",
-  "notes": "release: 0.66 — AI 办公对话框改造（产物卡/工具活动条/计划进度条/状态条/错误话术/脱敏）",
-  "publishedAt": "2026-12-11",
+  "version": "0.67",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
+  "size": 83503568,
+  "sha256": "b961c5fb8522aa7bffeeb88d5664cf90817825854e2ef0ff196ad50b62ca7b4b",
+  "notes": "feat(ai办公): 0.67 — 三栏布局（会话/消息/对话成果）+ 成果面板内嵌预览 + 产物卡；滚动跟随与中文输入法兼容",
+  "publishedAt": "2026-12-12",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.66/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.67/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
