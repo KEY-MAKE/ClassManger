@@ -38,17 +38,17 @@
             <ColumnDefinition x:Name="PreviewColumn" Width="0"/>
         </Grid.ColumnDefinitions>
         <Border x:Name="ConversationSidebar" Background="{DynamicResource AiSidebarBrush}" BorderBrush="{DynamicResource AiSidebarStrokeBrush}" BorderThickness="0,0,1,0">
-            <!-- 侧栏是固定深底：Fluent 搜索框的底色/占位符色要在这一层压成深色，否则白底白字互相打架。 -->
+            <!-- 侧栏跟随主题：搜索框、文字和边框不能固定成深色。 -->
             <Border.Resources>
-                <SolidColorBrush x:Key="TextControlBackground" Color="#1F1F1D"/>
-                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#242422"/>
-                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1F1F1D"/>
-                <SolidColorBrush x:Key="TextControlForeground" Color="#EDEBE5"/>
-                <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#6E6B64"/>
-                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9A968D"/>
-                <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2A2A27"/>
-                <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="#4A4A44"/>
-                <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#2A2A27"/>
+                <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource AiTextControlBackgroundColor}"/>
+                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{DynamicResource AiTextControlHoverColor}"/>
+                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{DynamicResource AiTextControlBackgroundColor}"/>
+                <SolidColorBrush x:Key="TextControlForeground" Color="{DynamicResource AiTextControlForegroundColor}"/>
+                <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="{DynamicResource AiTextControlSecondaryColor}"/>
+                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{DynamicResource AiTextControlSecondaryColor}"/>
+                <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource AiTextControlStrokeColor}"/>
+                <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="{DynamicResource AiTextControlFocusColor}"/>
+                <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="{DynamicResource AiTextControlStrokeColor}"/>
             </Border.Resources>
             <Grid Margin="12,18,12,12">
                 <Grid.RowDefinitions>
@@ -58,7 +58,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="10,0,0,16">
-                        <Image Source="pack://application:,,,/ClassManager.App;component/Assets/ai/mark-white.png" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Image Source="{DynamicResource AiBrandMarkSource}" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="AI 办公" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AiSidebarTextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button Style="{StaticResource AiSidebarPrimaryButton}" HorizontalAlignment="Stretch" Command="{Binding NewConversationCommand}" IsEnabled="{Binding CanSwitchConversation}">
@@ -175,7 +175,7 @@
                             <Grid MaxWidth="808" HorizontalAlignment="Stretch" Margin="24,0,24,25">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding ShowAssistantLabel, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,8,0"/>
+                                        <Image Source="{DynamicResource AiBrandMarkSource}" Width="21" Height="21" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                                         <TextBlock Text="办公助手" Foreground="{DynamicResource AiAccentBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Expander Visibility="{Binding IsToolGroup, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Stretch" Margin="0,0,0,8">

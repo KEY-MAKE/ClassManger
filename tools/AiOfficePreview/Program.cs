@@ -68,6 +68,7 @@ internal static partial class Program
         SetService("AiStore", store);
         Seed(store, profile, empty, longHistory);
         AppServices.Theme.Apply(dark ? ThemePreference.Dark : ThemePreference.Light);
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/ClassManager.App;component/Themes/AiOffice.xaml") });
 
         Trace.AutoFlush = true;
         PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(Path.Combine(output, "bindings.log")) { TraceOutputOptions = TraceOptions.None });

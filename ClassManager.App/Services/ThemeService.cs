@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ClassManager.App.Models;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -22,8 +23,13 @@ public sealed class ThemeService : IThemeService
         ("ClassicStrokeBrush", "#DFE5ED", "#3B424E"),
         ("ClassicSelectionBrush", "#EAF3FF", "#273E57"),
         ("AiCanvasBrush", "#FBFAF8", "#20201E"),
-        // 会话侧栏固定深色（Claude 风格）：明暗主题都保持深底，只微调色温。
-        ("AiSidebarBrush", "#141413", "#191918"),
+        // AI 会话栏沿用原来的暖米色浅主题，深色主题切到深灰底；文字和控件跟随同一套调色板。
+        ("AiSidebarBrush", "#F2F1ED", "#191918"),
+        ("AiSidebarTextBrush", "#292824", "#EDEBE5"),
+        ("AiSidebarSecondaryBrush", "#706C64", "#9A968D"),
+        ("AiSidebarHoverBrush", "#E8E5DD", "#1F1F1D"),
+        ("AiSidebarSelectedBrush", "#E8E5DD", "#2A2A27"),
+        ("AiSidebarStrokeBrush", "#E5E2DA", "#2A2A27"),
         // 内容区浅底块（Markdown 代码块/表头、附件 chip、成果栏）。
         ("AiPaneBrush", "#F2F1ED", "#191918"),
         ("AiSurfaceBrush", "#FFFFFF", "#282826"),
@@ -120,5 +126,31 @@ public sealed class ThemeService : IThemeService
             // 替换实例后，DynamicResource 消费者会自动刷新；自绘控件通过 PaletteChanged 事件重绘。
             app.Resources[key] = new SolidColorBrush(color);
         }
+
+        // WPF TextBox 主题资源要求 Brush；侧栏局部词条用 Color/动态资源映射到同一调色板。
+        foreach (var (key, paletteKey) in new[]
+        {
+            ("AiTextControlBackgroundColor", "AiSurfaceBrush"),
+            ("AiTextControlHoverColor", "AiHoverBrush"),
+            ("AiTextControlForegroundColor", "AiSidebarTextBrush"),
+            ("AiTextControlSecondaryColor", "AiSidebarSecondaryBrush"),
+            ("AiTextControlStrokeColor", "AiSidebarStrokeBrush"),
+            ("AiTextControlFocusColor", "AiAccentBrush"),
+        })
+        {
+            app.Resources[key] = ((SolidColorBrush)app.Resources[paletteKey]).Color;
+        }
+
+        // 豆包生成的品牌图保持不变，只根据背景切换同一套 Logo 的明暗版本。
+        var logo = new BitmapImage();
+        logo.BeginInit();
+        logo.UriSource = new Uri(isDark
+            ? "pack://application:,,,/ClassManager.App;component/Assets/ai/mark-white.png"
+            : "pack://application:,,,/ClassManager.App;component/Assets/ai/mark-ink.png");
+        logo.CacheOption = BitmapCacheOption.OnLoad;
+        logo.EndInit();
+        logo.Freeze();
+        app.Resources["AiBrandMarkSource"] = logo;
+
     }
 }
