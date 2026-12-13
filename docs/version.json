@@ -1,14 +1,14 @@
 {
-  "version": "0.69",
-  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.69/ClassManager.App.exe",
-  "size": 83633104,
-  "sha256": "36626ffff4451432a026bf2bc25f8da4ee0641e83fd6b187ee36c4f772ca0fe4",
+  "version": "0.70",
+  "url": "https://github.com/KEY-MAKE/ClassManger/releases/download/v0.70/ClassManager.App.exe",
+  "size": 83761616,
+  "sha256": "69bed9ca4312d0435116325a7ce33f5dc0e4cbc90d43112d837747744326b193",
   "notes": "原版布局精修、点名特效与排座撤销；原创 AI 标识、Python 自动准备、依赖修复与文件工具增强。内置 API 保留。",
   "publishedAt": "2026-12-13",
   "mirrors": [
-    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.69/ClassManager.App.exe",
-    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.69/ClassManager.App.exe",
-    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.69/ClassManager.App.exe"
+    "https://ghfast.top/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.70/ClassManager.App.exe",
+    "https://ghproxy.net/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.70/ClassManager.App.exe",
+    "https://githubproxy.cc/https://github.com/KEY-MAKE/ClassManger/releases/download/v0.70/ClassManager.App.exe"
   ],
   "page": "https://github.com/KEY-MAKE/ClassManger/releases/latest"
 }
