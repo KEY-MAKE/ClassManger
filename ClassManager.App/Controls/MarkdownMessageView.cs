@@ -227,7 +227,7 @@ public sealed class MarkdownMessageView : RichTextBox
         code.SetResourceReference(TextBox.ForegroundProperty, "AiTextBrush");
         Grid.SetRow(code, 1); grid.Children.Add(code);
         var border = new Border { Child = grid, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 6, 0, 14) };
-        border.SetResourceReference(Border.BackgroundProperty, "AiSidebarBrush");
+        border.SetResourceReference(Border.BackgroundProperty, "AiPaneBrush");
         return new BlockUIContainer(border);
     }
 
@@ -245,7 +245,7 @@ public sealed class MarkdownMessageView : RichTextBox
                 var target = new TableCell { Padding = new Thickness(10, 7, 10, 7), BorderThickness = new Thickness(0, 0, 0, 1) };
                 target.SetResourceReference(TableCell.BorderBrushProperty, "AiStrokeBrush");
                 foreach (var child in cell) AddBlock(target.Blocks, child);
-                if (row.IsHeader) { target.FontWeight = FontWeights.SemiBold; target.SetResourceReference(TextElement.BackgroundProperty, "AiSidebarBrush"); }
+                if (row.IsHeader) { target.FontWeight = FontWeights.SemiBold; target.SetResourceReference(TextElement.BackgroundProperty, "AiPaneBrush"); }
                 output.Cells.Add(target);
             }
         }

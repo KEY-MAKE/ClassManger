@@ -37,7 +37,19 @@
             <ColumnDefinition Width="*" MinWidth="0"/>
             <ColumnDefinition x:Name="PreviewColumn" Width="0"/>
         </Grid.ColumnDefinitions>
-        <Border x:Name="ConversationSidebar" Background="{DynamicResource AiSidebarBrush}" BorderBrush="{DynamicResource AiStrokeBrush}" BorderThickness="0,0,1,0">
+        <Border x:Name="ConversationSidebar" Background="{DynamicResource AiSidebarBrush}" BorderBrush="{DynamicResource AiSidebarStrokeBrush}" BorderThickness="0,0,1,0">
+            <!-- 侧栏是固定深底：Fluent 搜索框的底色/占位符色要在这一层压成深色，否则白底白字互相打架。 -->
+            <Border.Resources>
+                <SolidColorBrush x:Key="TextControlBackground" Color="#1F1F1D"/>
+                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#242422"/>
+                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1F1F1D"/>
+                <SolidColorBrush x:Key="TextControlForeground" Color="#EDEBE5"/>
+                <SolidColorBrush x:Key="TextControlForegroundDisabled" Color="#6E6B64"/>
+                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9A968D"/>
+                <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2A2A27"/>
+                <SolidColorBrush x:Key="TextControlFocusedBorderBrush" Color="#4A4A44"/>
+                <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="#2A2A27"/>
+            </Border.Resources>
             <Grid Margin="12,18,12,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -46,10 +58,10 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="10,0,0,16">
-                        <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,9,0"/>
-                        <TextBlock Text="AI 办公" FontSize="16" FontWeight="SemiBold"/>
+                        <Image Source="pack://application:,,,/ClassManager.App;component/Assets/ai/mark-white.png" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="AI 办公" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AiSidebarTextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <Button Style="{StaticResource AiQuietButton}" Background="{DynamicResource AiSurfaceBrush}" HorizontalAlignment="Stretch" Command="{Binding NewConversationCommand}" IsEnabled="{Binding CanSwitchConversation}">
+                    <Button Style="{StaticResource AiSidebarPrimaryButton}" HorizontalAlignment="Stretch" Command="{Binding NewConversationCommand}" IsEnabled="{Binding CanSwitchConversation}">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Add24" Margin="0,0,9,0"/>
                             <TextBlock Text="新建对话"/>
@@ -62,7 +74,7 @@
                         <GroupStyle>
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource AiCaption}" Margin="10,14,0,4" FontSize="11"/>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource AiCaption}" Foreground="{DynamicResource AiSidebarSecondaryBrush}" Margin="10,14,0,4" FontSize="11"/>
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
                         </GroupStyle>
@@ -75,14 +87,14 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
-                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12" ToolTip="{Binding Title}"/>
-                                    <TextBlock Text="{Binding UpdatedText}" Style="{StaticResource AiCaption}" FontSize="10" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource AiSidebarTextBrush}" ToolTip="{Binding Title}"/>
+                                    <TextBlock Text="{Binding UpdatedText}" Style="{StaticResource AiCaption}" Foreground="{DynamicResource AiSidebarSecondaryBrush}" FontSize="10" Margin="0,2,0,0"/>
                                 </StackPanel>
-                                <TextBox Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}" FontSize="12" KeyDown="OnRenameKeyDown" IsVisibleChanged="OnRenameVisibleChanged" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.Name="会话名称"/>
-                                <Button Grid.Column="1" Style="{StaticResource AiIconButton}" ToolTip="保存名称" AutomationProperties.Name="保存名称" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" Command="{Binding DataContext.CommitRenameCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}">
+                                <TextBox Text="{Binding RenameDraft, UpdateSourceTrigger=PropertyChanged}" FontSize="12" KeyDown="OnRenameKeyDown" IsVisibleChanged="OnRenameVisibleChanged" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.Name="会话名称" Background="#1F1F1D" Foreground="#EDEBE5" BorderBrush="#2A2A27" CaretBrush="#EDEBE5"/>
+                                <Button Grid.Column="1" Style="{StaticResource AiSidebarButton}" Padding="8" Foreground="{DynamicResource AiSidebarSecondaryBrush}" ToolTip="保存名称" AutomationProperties.Name="保存名称" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" Command="{Binding DataContext.CommitRenameCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}">
                                     <ui:SymbolIcon Symbol="Checkmark24" FontSize="14"/>
                                 </Button>
-                                <Button Grid.Column="1" Style="{StaticResource AiIconButton}" ToolTip="会话选项" AutomationProperties.Name="会话选项" Click="OnMoreClick" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Page}}">
+                                <Button Grid.Column="1" Style="{StaticResource AiSidebarButton}" Padding="8" Foreground="{DynamicResource AiSidebarSecondaryBrush}" ToolTip="会话选项" AutomationProperties.Name="会话选项" Click="OnMoreClick" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Page}}">
                                     <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="14"/>
                                     <Button.ContextMenu>
                                         <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -96,14 +108,14 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <StackPanel Grid.Row="2" Margin="0,12,0,0">
-                    <Border Height="1" Background="{DynamicResource AiStrokeBrush}" Margin="0,0,0,10"/>
-                    <Button Style="{StaticResource AiQuietButton}" Command="{Binding OpenWorkspaceCommand}" HorizontalAlignment="Stretch" ToolTip="{Binding WorkspacePath}">
+                    <Border Height="1" Background="{DynamicResource AiSidebarStrokeBrush}" Margin="0,0,0,10"/>
+                    <Button Style="{StaticResource AiSidebarButton}" Command="{Binding OpenWorkspaceCommand}" HorizontalAlignment="Stretch" ToolTip="{Binding WorkspacePath}">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="FolderOpen24" Margin="0,0,8,0"/>
                             <TextBlock Text="{Binding WorkspaceName}" TextTrimming="CharacterEllipsis" MaxWidth="148"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="文件保存在你的工作区" Style="{StaticResource AiCaption}" FontSize="10" Margin="10,4,0,0"/>
+                    <TextBlock Text="文件保存在你的工作区" Style="{StaticResource AiCaption}" Foreground="{DynamicResource AiSidebarSecondaryBrush}" FontSize="10" Margin="10,4,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -244,12 +256,9 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid MinHeight="240" Margin="24,35,24,20">
                         <StackPanel MaxWidth="590" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Margin="4,0,0,12">
-                                <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,8,0"/>
-                                <TextBlock Text="你的教师办公助手" Style="{StaticResource AiCaption}" Foreground="{DynamicResource AiAccentBrush}"/>
-                            </StackPanel>
-                            <TextBlock Text="今天想完成什么工作？" FontSize="30" FontWeight="Medium" TextWrapping="Wrap" Margin="4,0,0,10"/>
-                            <TextBlock Text="从一份材料、一个想法，开始一件具体的事。" Style="{StaticResource AiCaption}" FontSize="14" Margin="4,0,0,25"/>
+                            <Image Source="pack://application:,,,/ClassManager.App;component/Assets/ai/mark-clay.png" Width="80" Height="80" HorizontalAlignment="Left" Margin="4,0,0,26" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock Text="今天想完成什么工作？" FontSize="32" FontWeight="Medium" TextWrapping="Wrap" Margin="4,0,0,12"/>
+                            <TextBlock Text="从一份材料、一个想法，开始一件具体的事。" Style="{StaticResource AiCaption}" FontSize="14" Margin="4,0,0,30"/>
                             <UniformGrid Columns="2">
                                 <Button Style="{StaticResource AiPromptButton}" Command="{Binding UseSuggestionCommand}" CommandParameter="帮我起草一份家长会通知。请先和我确认会议时间、地点和主要议程。">
                                     <StackPanel>
@@ -320,7 +329,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource AiSidebarBrush}" CornerRadius="8" Padding="9,6" Margin="0,0,6,7">
+                                        <Border Background="{DynamicResource AiPaneBrush}" CornerRadius="8" Padding="9,6" Margin="0,0,6,7">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
@@ -382,7 +391,7 @@
                 <TextBlock Grid.Row="2" Text="Enter 发送 · Shift + Enter 换行 · 可直接拖入文件" Style="{StaticResource AiCaption}" FontSize="10" HorizontalAlignment="Center" Margin="0,7,0,0" ToolTip="{Binding UsageText}"/>
             </Grid>
         </Grid>
-        <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource AiSidebarBrush}" BorderBrush="{DynamicResource AiStrokeBrush}" BorderThickness="1,0,0,0" Visibility="{Binding IsArtifactPaneOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+        <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource AiPaneBrush}" BorderBrush="{DynamicResource AiStrokeBrush}" BorderThickness="1,0,0,0" Visibility="{Binding IsArtifactPaneOpen, Converter={StaticResource BoolToVisibilityConverter}}">
             <Grid Margin="16,14">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>

@@ -1,7 +1,16 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- AI 页独立资源，运行时由 ThemeService 同步明暗主题。 -->
     <SolidColorBrush x:Key="AiCanvasBrush" Color="#FBFAF8"/>
-    <SolidColorBrush x:Key="AiSidebarBrush" Color="#F2F1ED"/>
+    <!-- 会话侧栏：Claude 风格深色。侧栏文字/分隔/状态色见下方 AiSidebar* 一组，
+         它们明暗主题下取值一致（侧栏始终是深底），不要再拿 AiTextBrush 之类内容区刷子往侧栏里套。 -->
+    <SolidColorBrush x:Key="AiSidebarBrush" Color="#141413"/>
+    <SolidColorBrush x:Key="AiSidebarTextBrush" Color="#EDEBE5"/>
+    <SolidColorBrush x:Key="AiSidebarSecondaryBrush" Color="#9A968D"/>
+    <SolidColorBrush x:Key="AiSidebarHoverBrush" Color="#1F1F1D"/>
+    <SolidColorBrush x:Key="AiSidebarSelectedBrush" Color="#2A2A27"/>
+    <SolidColorBrush x:Key="AiSidebarStrokeBrush" Color="#2A2A27"/>
+    <!-- 内容区浅底块：Markdown 代码块/表头、附件 chip、成果预览栏。原先借用了 AiSidebarBrush。 -->
+    <SolidColorBrush x:Key="AiPaneBrush" Color="#F2F1ED"/>
     <SolidColorBrush x:Key="AiSurfaceBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="AiTextBrush" Color="#292824"/>
     <SolidColorBrush x:Key="AiSecondaryBrush" Color="#706C64"/>
@@ -52,6 +61,39 @@
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="Foreground" Value="{DynamicResource AiTextBrush}"/>
     </Style>
+    <!-- 侧栏专用按钮：深底上的默认/hover 都是深色，不能复用 AiIconButton（它在 hover 时会变浅灰）。 -->
+    <Style x:Key="AiSidebarButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource AppFontFamily}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AiSidebarTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="10,8"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AiSidebarSelectedBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="AiSidebarPrimaryButton" TargetType="Button" BasedOn="{StaticResource AiSidebarButton}">
+        <Setter Property="Background" Value="{DynamicResource AiSidebarHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AiSidebarStrokeBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
     <Style x:Key="AiPromptButton" TargetType="Button" BasedOn="{StaticResource AiQuietButton}">
         <Setter Property="Background" Value="{DynamicResource AiSurfaceBrush}"/>
         <Setter Property="Padding" Value="16,14"/>
@@ -74,7 +116,7 @@
         <Setter Property="Padding" Value="10,8"/>
         <Setter Property="Margin" Value="0,2"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{DynamicResource AiTextBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AiSidebarTextBrush}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
@@ -83,13 +125,13 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AiHoverBrush}"/>
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AiSidebarHoverBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AiHoverBrush}"/>
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AiSidebarSelectedBrush}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AiAccentBrush}"/>
+                            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AiSidebarSecondaryBrush}"/>
                             <Setter TargetName="Surface" Property="BorderThickness" Value="1"/>
                         </Trigger>
                     </ControlTemplate.Triggers>

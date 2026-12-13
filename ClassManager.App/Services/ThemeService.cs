@@ -22,7 +22,10 @@ public sealed class ThemeService : IThemeService
         ("ClassicStrokeBrush", "#DFE5ED", "#3B424E"),
         ("ClassicSelectionBrush", "#EAF3FF", "#273E57"),
         ("AiCanvasBrush", "#FBFAF8", "#20201E"),
-        ("AiSidebarBrush", "#F2F1ED", "#191918"),
+        // 会话侧栏固定深色（Claude 风格）：明暗主题都保持深底，只微调色温。
+        ("AiSidebarBrush", "#141413", "#191918"),
+        // 内容区浅底块（Markdown 代码块/表头、附件 chip、成果栏）。
+        ("AiPaneBrush", "#F2F1ED", "#191918"),
         ("AiSurfaceBrush", "#FFFFFF", "#282826"),
         ("AiTextBrush", "#292824", "#EAE8E2"),
         ("AiSecondaryBrush", "#706C64", "#B2AEA5"),

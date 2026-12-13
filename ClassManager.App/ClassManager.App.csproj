@@ -9,13 +9,13 @@
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>Assets\Class.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.69</Version>
+    <Version>0.70</Version>
 
     <!-- 关键：默认会把 git commit hash 追加到 InformationalVersion（变成 "0.31+abc123…"），
          那会破坏版本号比较（更新检查直接失效）。必须关掉。 -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <AssemblyVersion>0.69.0.0</AssemblyVersion>
-    <FileVersion>0.69.0.0</FileVersion>
+    <AssemblyVersion>0.70.0.0</AssemblyVersion>
+    <FileVersion>0.70.0.0</FileVersion>
     <AssemblyTitle>班级综合管理系统</AssemblyTitle>
     <Product>班级综合管理系统</Product>
     <Company>K.</Company>
@@ -32,6 +32,11 @@
   <ItemGroup>
     <Resource Include="Assets\Class.ico" />
     <Resource Include="Assets\Class.png" />
+    <!-- Claude 风格品牌图标（512×512 透明 PNG，见 Assets/ai/）。用 Resource 而非 Content：
+         打进程序集后 pack://application:,,,/Assets/ai/xxx.png 在单文件发布里也能解析。 -->
+    <Resource Include="Assets\ai\mark-white.png" />
+    <Resource Include="Assets\ai\mark-clay.png" />
+    <Resource Include="Assets\ai\mark-ink.png" />
   </ItemGroup>
 
   <ItemGroup>
