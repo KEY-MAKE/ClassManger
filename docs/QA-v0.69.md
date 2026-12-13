@@ -60,3 +60,12 @@ dotnet run --project tools/AiOfficePreview -- --classic --module=photo --dark --
 - 动态 import、函数内部 import 不做静态缺库自动安装，由模型根据真实 stderr 修复。未知 import 不会直接当作包名安装。脚本失败后不自动重放，避免重复副作用。
 - 工作区文件工具检查路径与目录链接；Python/Node 是本机进程，工作区是 cwd，不能当作操作系统沙箱。保留现有删除类 Python 脚本确认。
 - 本地最终包：publish/0.69/ClassManager.App.exe，83,579,146 字节，ProductVersion 0.69，--version 退出码 0；SHA256 d3ce319175f048f4f3d621352abd8263fe8ac8e6d36f201c1ed44ca67812a156。线上包由 CI 重新构建，以线上 version.json 的哈希为准。
+
+
+## 发布完成（2026-12-13）
+
+- 实现提交：e789ccb40d4be8a7f716d1fb15a494c0b432c7b6；v0.69 标签指向此提交。
+- main 与标签已推送。发布流程 https://github.com/KEY-MAKE/ClassManger/actions/runs/49052941299 全部成功。
+- 正式 Release：https://github.com/KEY-MAKE/ClassManger/releases/tag/v0.69 ，已公开，包含 ClassManager.App.exe 与 version.json。
+- 线上 EXE 83,633,104 字节；SHA256 36626ffff4451432a026bf2bc25f8da4ee0641e83fd6b187ee36c4f772ca0fe4。GitHub 附件 digest 与 docs/version.json 的大小、哈希完全一致。CI 与本机构建工具链可能有差异，本地包的哈希不用于线上更新。
+- Actions 已将 0.69 更新清单写回 main（93cb7af），本地已快进同步。内置凭据文件与 Vault 源码未修改。

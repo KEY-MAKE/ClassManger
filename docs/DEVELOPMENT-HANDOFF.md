@@ -56,3 +56,12 @@ AiFileTools.Agent 增加六个工具：inspect_environment、prepare_python、se
 验收：352 项测试，强制内置 ._pth/真实 pip 安装/实际内置 API 工具链均通过；边界与证据见 QA-v0.69.md。tools/AgentSmoke --live 会消耗少量真实 API 用量，默认仅实际 Python 链路；全部使用隔离目录和虚构数据。没有卸载开发机 Python，未在干净 VM 执行完整安装器，勿声称此项实机通过。
 
 发布工作流增加 setup-python 和测试门槛，Release 文案改为 docs/RELEASE-v0.69.md，更新清单说明不再直接插入提交信息到 PowerShell。
+
+
+## 发布完成（2026-12-13）
+
+- 实现提交：e789ccb40d4be8a7f716d1fb15a494c0b432c7b6；v0.69 标签指向此提交。
+- main 与标签已推送。发布流程 https://github.com/KEY-MAKE/ClassManger/actions/runs/49052941299 全部成功。
+- 正式 Release：https://github.com/KEY-MAKE/ClassManger/releases/tag/v0.69 ，已公开，包含 ClassManager.App.exe 与 version.json。
+- 线上 EXE 83,633,104 字节；SHA256 36626ffff4451432a026bf2bc25f8da4ee0641e83fd6b187ee36c4f772ca0fe4。GitHub 附件 digest 与 docs/version.json 的大小、哈希完全一致。CI 与本机构建工具链可能有差异，本地包的哈希不用于线上更新。
+- Actions 已将 0.69 更新清单写回 main（93cb7af），本地已快进同步。内置凭据文件与 Vault 源码未修改。
