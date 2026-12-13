@@ -58,7 +58,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="10,0,0,16">
-                        <Image Source="{DynamicResource AiBrandMarkSource}" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Image Source="pack://application:,,,/ClassManager.App;component/Assets/ai/mark-clay.png" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="AI 办公" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource AiSidebarTextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button Style="{StaticResource AiSidebarPrimaryButton}" HorizontalAlignment="Stretch" Command="{Binding NewConversationCommand}" IsEnabled="{Binding CanSwitchConversation}">
@@ -175,7 +175,7 @@
                             <Grid MaxWidth="808" HorizontalAlignment="Stretch" Margin="24,0,24,25">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding ShowAssistantLabel, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <Image Source="{DynamicResource AiBrandMarkSource}" Width="21" Height="21" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <Image Source="pack://application:,,,/ClassManager.App;component/Assets/ai/mark-clay.png" Width="21" Height="21" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                                         <TextBlock Text="办公助手" Foreground="{DynamicResource AiAccentBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Expander Visibility="{Binding IsToolGroup, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Stretch" Margin="0,0,0,8">
