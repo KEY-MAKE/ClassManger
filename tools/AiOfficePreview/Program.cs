@@ -22,7 +22,7 @@ using Button = System.Windows.Controls.Button;
 namespace AiOfficePreview;
 
 /// <summary>离线界面验收宿主：测试数据独立存放，模型为模拟服务，不使用教师数据或 API 额度。</summary>
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     public static void Main(string[] args)
@@ -30,7 +30,7 @@ internal static class Program
         var output = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../.tmp-ai-preview"));
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "error.txt"), string.Empty);
-        try { Run(args, output); }
+        try { if (args.Contains("--classic")) RunClassic(args, output); else Run(args, output); }
         catch (Exception ex) { File.WriteAllText(Path.Combine(output, "error.txt"), ex.ToString()); Environment.ExitCode = 1; }
     }
 

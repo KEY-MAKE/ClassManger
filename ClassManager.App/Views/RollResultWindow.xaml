@@ -1,0 +1,17 @@
+<ui:FluentWindow x:Class="ClassManager.App.Views.RollResultWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ Title="本次点名" Width="640" Height="400" MinWidth="360" MinHeight="260"
+ WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True"
+ Background="{DynamicResource ClassicSurfaceBrush}" FontFamily="{StaticResource AppFontFamily}">
+ <Window.InputBindings><KeyBinding Key="F5" Command="{Binding RollCommand}" /></Window.InputBindings>
+ <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+  <ui:TitleBar Title="本次点名" ShowMaximize="True" ShowMinimize="False" />
+  <Viewbox Grid.Row="1" Margin="30" StretchDirection="DownOnly"><TextBlock Text="{Binding ResultText}" FontSize="110" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" /></Viewbox>
+  <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,24">
+   <ui:Button Content="{Binding RollButtonText}" Command="{Binding RollCommand}" IsEnabled="{Binding CanRoll}" Appearance="Primary" Padding="24,8" />
+   <TextBlock Text="F5 继续 · Esc 关闭" VerticalAlignment="Center" Margin="16,0,0,0" FontSize="12" />
+  </StackPanel>
+ </Grid>
+</ui:FluentWindow>

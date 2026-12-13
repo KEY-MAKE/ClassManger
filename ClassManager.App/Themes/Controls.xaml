@@ -12,8 +12,8 @@
 
     <!-- 统计 / 内容卡片 -->
     <Style x:Key="StatCard" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ClassicSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ClassicStrokeBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="14" />
@@ -21,8 +21,8 @@
 
     <!-- 左控制栏面板 -->
     <Style x:Key="ControlPanel" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ClassicSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ClassicStrokeBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="14" />

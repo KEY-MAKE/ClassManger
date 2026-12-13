@@ -47,6 +47,12 @@ public partial class IdPhotoPage : Page
 
     private IdPhotoViewModel? ViewModel => DataContext as IdPhotoViewModel;
 
+    private void OnResultDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    { if (ViewModel?.SelectedResult is not null) ViewModel.OpenResultCommand.Execute(null); }
+
+    private void OnResultImageUpdated(object sender, System.Windows.Data.DataTransferEventArgs e)
+    { if (sender is Image { Source: not null } image) UiMotion.Reveal(image); }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = TryGetImages(e).Count == 0 ? DragDropEffects.None : DragDropEffects.Copy;

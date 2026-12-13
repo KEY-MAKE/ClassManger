@@ -3,8 +3,15 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:controls="clr-namespace:ClassManager.App.Controls"
-      Title="座位管理">
+      Title="座位管理"
+      Background="{DynamicResource ClassicCanvasBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontFamily="{StaticResource AppFontFamily}" TextElement.FontWeight="Normal">
+    <Page.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="/ClassManager.App;component/Themes/ClassicPage.xaml" />
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </Page.Resources>
     <Page.InputBindings>
+        <KeyBinding Modifiers="Control" Key="Z" Command="{Binding UndoCommand}" />
         <KeyBinding Modifiers="Control" Key="O" Command="{Binding ImportCommand}" />
         <KeyBinding Key="Escape" Command="{Binding ClearSelectionCommand}" />
     </Page.InputBindings>
@@ -96,7 +103,7 @@
                         <TextBlock Style="{StaticResource CaptionTextStyle}"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap"
-                                   Text="1. 点击顶部学生按钮选择学生&#x0a;2. 点击空座位放置学生&#x0a;3. 点击已占座位可清空" />
+                                   Text="1. 从学生名单把姓名拖到座位&#x0a;2. 已排学生可拖到另一个空座&#x0a;3. 右键清空，Ctrl+Z 撤销" />
                     </StackPanel>
                 </Border>
 
@@ -155,10 +162,14 @@
             <!-- 有数据 -->
             <Grid Visibility="{Binding HasData, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-
-                <controls:SeatMapControl Grid.Row="0"
+                <DockPanel Margin="0,0,0,8">
+                    <ui:Button DockPanel.Dock="Right" Content="撤销" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip="{Binding UndoHint}" Padding="10,4" />
+                    <TextBlock Text="{Binding SeatSummary}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                </DockPanel>
+                <controls:SeatMapControl Grid.Row="1"
                                          x:Name="SeatMap"
                                          LayoutVersion="{Binding LayoutVersion}"
                                          SelectedStudentName="{Binding SelectedStudentName}" />

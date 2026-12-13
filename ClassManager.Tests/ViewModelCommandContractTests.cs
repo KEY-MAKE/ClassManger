@@ -26,6 +26,8 @@ public class ViewModelCommandContractTests
     [InlineData(typeof(SeatViewModel), "SaveXlsxCommand")]
     [InlineData(typeof(SeatViewModel), "SnakeCommand")]
     [InlineData(typeof(SeatViewModel), "UpdateLayoutCommand")]
+    [InlineData(typeof(SeatViewModel), "UndoCommand")]
+    [InlineData(typeof(SeatViewModel), "ClearSeatCommand")]
     // RollCallPage.xaml
     [InlineData(typeof(RollCallViewModel), "ClearResultCommand")]
     [InlineData(typeof(RollCallViewModel), "ImportCommand")]
@@ -43,6 +45,13 @@ public class ViewModelCommandContractTests
     [InlineData(typeof(Exam2PptViewModel), "PreviewStructureCommand")]
     [InlineData(typeof(Exam2PptViewModel), "ShowHelpCommand")]
     [InlineData(typeof(Exam2PptViewModel), "StartCommand")]
+    [InlineData(typeof(Exam2PptViewModel), "OpenCompletedCommand")]
+    [InlineData(typeof(Exam2PptViewModel), "OpenExamCommand")]
+    [InlineData(typeof(Exam2PptViewModel), "OpenAnswerCommand")]
+    [InlineData(typeof(Exam2PptViewModel), "CopyLogCommand")]
+    [InlineData(typeof(PdfToWordViewModel), "OpenPdfCommand")]
+    [InlineData(typeof(PdfToWordViewModel), "CopyLogCommand")]
+    [InlineData(typeof(IdPhotoViewModel), "CopyLogCommand")]
     // AboutWindow.xaml
     [InlineData(typeof(AboutViewModel), "CheckUpdateCommand")]
     [InlineData(typeof(AboutViewModel), "ConfigureUpdateSourceCommand")]

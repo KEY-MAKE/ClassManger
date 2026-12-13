@@ -46,7 +46,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="10,0,0,16">
-                        <ui:SymbolIcon Symbol="ChatSparkle24" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,9,0"/>
+                        <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,9,0"/>
                         <TextBlock Text="AI 办公" FontSize="16" FontWeight="SemiBold"/>
                     </StackPanel>
                     <Button Style="{StaticResource AiQuietButton}" Background="{DynamicResource AiSurfaceBrush}" HorizontalAlignment="Stretch" Command="{Binding NewConversationCommand}" IsEnabled="{Binding CanSwitchConversation}">
@@ -163,7 +163,7 @@
                             <Grid MaxWidth="808" HorizontalAlignment="Stretch" Margin="24,0,24,25">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10" Visibility="{Binding ShowAssistantLabel, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <ui:SymbolIcon Symbol="ChatSparkle24" Foreground="{DynamicResource AiAccentBrush}" FontSize="17" Margin="0,0,8,0"/>
+                                        <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,8,0"/>
                                         <TextBlock Text="办公助手" Foreground="{DynamicResource AiAccentBrush}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Expander Visibility="{Binding IsToolGroup, Converter={StaticResource BoolToVisibilityConverter}}" HorizontalAlignment="Stretch" Margin="0,0,0,8">
@@ -245,7 +245,7 @@
                     <Grid MinHeight="240" Margin="24,35,24,20">
                         <StackPanel MaxWidth="590" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="4,0,0,12">
-                                <ui:SymbolIcon Symbol="ChatSparkle24" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,8,0"/>
+                                <controls:AiMark Width="21" Height="21" Foreground="{DynamicResource AiAccentBrush}" Margin="0,0,8,0"/>
                                 <TextBlock Text="你的教师办公助手" Style="{StaticResource AiCaption}" Foreground="{DynamicResource AiAccentBrush}"/>
                             </StackPanel>
                             <TextBlock Text="今天想完成什么工作？" FontSize="30" FontWeight="Medium" TextWrapping="Wrap" Margin="4,0,0,10"/>

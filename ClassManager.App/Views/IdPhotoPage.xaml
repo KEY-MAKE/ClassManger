@@ -1,313 +1,183 @@
-<Page x:Class="ClassManager.App.Views.IdPhotoPage"
-      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-      Title="证件照"
-      AllowDrop="True"
-      DragOver="OnDragOver"
-      Drop="OnDrop">
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:controls="clr-namespace:ClassManager.App.Controls" xmlns:conv="clr-namespace:ClassManager.App.Converters" x:Class="ClassManager.App.Views.IdPhotoPage" Title="证件照" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Background="{DynamicResource ClassicCanvasBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontFamily="{StaticResource AppFontFamily}" TextElement.FontWeight="Normal">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ClassManager.App;component/Themes/ClassicPage.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <conv:FileNameConverter xmlns:conv="clr-namespace:ClassManager.App.Converters" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Key="ResultNameConverter"/>
+        </ResourceDictionary>
+    </Page.Resources>
     <Grid x:Name="Root" Margin="16">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="400" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="400"/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-
         <!-- 左栏：步骤 -->
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0">
-            <StackPanel>
-                <!-- ① 选择照片 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="① 选择照片" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0"
-                                        Text="{Binding BatchSummary, Mode=OneWay}"
-                                        PlaceholderText="可多选，批量换底（也能拖进来）"
-                                        IsReadOnly="True"
-                                        ToolTip="{Binding BatchSummary}" />
-                            <ui:Button Grid.Column="1" Content="选择照片…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseImageCommand}" />
-                            <ui:Button Grid.Column="2" Content="清空" Margin="6,0,0,0"
-                                       Appearance="Secondary"
-                                       Command="{Binding ClearSourcesCommand}"
-                                       ToolTip="清空待处理列表" />
-                        </Grid>
-
-                        <TextBlock Text="支持一次选多张：每张都会出所有勾选的底色，文件名自动区分。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-
-                        <Border Height="176"
-                                Margin="0,10,0,0"
-                                CornerRadius="6"
-                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
-                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1">
+        <Grid Grid.Column="0" Margin="0,0,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0">
+                <StackPanel>
+                    <!-- ① 选择照片 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="① 选择照片" Style="{StaticResource SectionHeaderTextStyle}"/>
                             <Grid>
-                                <TextBlock Text="照片预览"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           Style="{StaticResource CaptionTextStyle}"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}" />
-                                <Image Source="{Binding PreviewImage}"
-                                       Stretch="Uniform"
-                                       Margin="6"
-                                       Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding BatchSummary, Mode=OneWay}" PlaceholderText="可多选，批量换底（也能拖进来）" IsReadOnly="True" ToolTip="{Binding BatchSummary}"/>
+                                <ui:Button Grid.Column="1" Content="选择照片…" Margin="8,0,0,0" Command="{Binding BrowseImageCommand}"/>
+                                <ui:Button Grid.Column="2" Content="清空" Margin="6,0,0,0" Appearance="Secondary" Command="{Binding ClearSourcesCommand}" ToolTip="清空待处理列表"/>
                             </Grid>
-                        </Border>
-
-                        <TextBlock Text="纯本地处理：照片只在本机抠图换底，不会上传到任何服务器。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ② 规格 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="② 规格" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <!-- 单向绑定 + 命令：RadioButton 组会自动取消对方，
+                            <TextBlock Text="支持一次选多张：每张都会出所有勾选的底色，文件名自动区分。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <Border Height="220" Margin="0,10,0,0" CornerRadius="6" Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <Grid>
+                                    <TextBlock Text="照片预览" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}"/>
+                                    <Image Source="{Binding PreviewImage}" Stretch="Uniform" Margin="6" Visibility="{Binding HasPreview, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock Text="纯本地处理：照片只在本机抠图换底，不会上传到任何服务器。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <!-- ② 规格 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="② 规格" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <!-- 单向绑定 + 命令：RadioButton 组会自动取消对方，
                              双向绑两个 bool 时回写会互相打架，点不动。 -->
-                        <RadioButton GroupName="IdPhotoSpec"
-                                     Content="一寸（295 × 413）"
-                                     IsChecked="{Binding IsOneInch, Mode=OneWay}"
-                                     Command="{Binding UseOneInchCommand}" />
-                        <RadioButton GroupName="IdPhotoSpec"
-                                     Content="二寸（413 × 579）"
-                                     Margin="0,6,0,0"
-                                     IsChecked="{Binding IsTwoInch, Mode=OneWay}"
-                                     Command="{Binding UseTwoInchCommand}" />
-
-                        <TextBlock Text="{Binding SpecSummary}"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-
-                        <Separator Margin="0,12,0,8" />
-
-                        <TextBlock Text="抠图精度" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   Margin="0,0,0,6" />
-
-                        <!-- 用 CheckBox 而不是两个 RadioButton：
+                            <RadioButton GroupName="IdPhotoSpec" Content="一寸（295 × 413）" IsChecked="{Binding IsOneInch, Mode=OneWay}" Command="{Binding UseOneInchCommand}"/>
+                            <RadioButton GroupName="IdPhotoSpec" Content="二寸（413 × 579）" Margin="0,6,0,0" IsChecked="{Binding IsTwoInch, Mode=OneWay}" Command="{Binding UseTwoInchCommand}"/>
+                            <TextBlock Text="{Binding SpecSummary}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <Separator Margin="0,12,0,8"/>
+                            <TextBlock Text="抠图精度" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6"/>
+                            <!-- 用 CheckBox 而不是两个 RadioButton：
                              同一 GroupName 的 RadioButton 双向绑同一个 bool 时，
                              选中一个会自动取消另一个，两边互相回写形成无限递归，
                              实测会把布局线程卡死（InitializeComponent 之后 Loaded 永不触发）。 -->
-                        <CheckBox Content="精细模式（边缘更干净，速度略慢）"
-                                  Margin="0,0,0,4"
-                                  IsChecked="{Binding IsFineMatting}"
-                                  ToolTip="不勾选 = 标准模式：最快，但头发边缘一般" />
-
-                        <TextBlock Text="{Binding MattingHint}"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap" />
-
-                        <TextBlock Text="人像按原图构图完整保留，不裁切。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ③ 底色 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="③ 底色（可多选，一次出多张）" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <CheckBox IsChecked="{Binding RedEnabled}">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0"
-                                        Background="#D40000" BorderBrush="#33000000" BorderThickness="1" />
-                                <TextBlock Text="红底" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </CheckBox>
-
-                        <CheckBox IsChecked="{Binding BlueEnabled}" Margin="0,6,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0"
-                                        Background="#438EDB" BorderBrush="#33000000" BorderThickness="1" />
-                                <TextBlock Text="蓝底" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </CheckBox>
-
-                        <CheckBox IsChecked="{Binding WhiteEnabled}" Margin="0,6,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0"
-                                        Background="#FFFFFF" BorderBrush="#33000000" BorderThickness="1" />
-                                <TextBlock Text="白底" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </CheckBox>
-                    </StackPanel>
-                </Border>
-
-                <!-- ④ 输出位置 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="④ 输出位置" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0"
-                                        Text="{Binding OutputDirectory, Mode=OneWay}"
-                                        PlaceholderText="保存到哪个文件夹"
-                                        IsReadOnly="True"
-                                        ToolTip="{Binding OutputDirectory}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseOutputCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="文件名形如「张三_一寸_红底.jpg」，同一张照片的三种底色会一起生成。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ⑤ 生成 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="⑤ 生成" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <TextBlock Text="{Binding EngineStatusText}"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" />
-
-                        <ui:Button Content="预下载图像处理组件"
-                                   Margin="0,10,0,0"
-                                   HorizontalAlignment="Stretch"
-                                   Command="{Binding InstallEngineCommand}"
-                                   IsEnabled="{Binding CanInstallEngine}" />
-
-                        <ui:Button Content="生成证件照"
-                                   Appearance="Primary"
-                                   Margin="0,10,0,0"
-                                   HorizontalAlignment="Stretch"
-                                   IsEnabled="{Binding CanStart}"
-                                   Command="{Binding GenerateCommand}" />
-
-                        <ProgressBar Height="4"
-                                     Margin="0,10,0,0"
-                                     IsIndeterminate="True"
-                                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                        <ui:Button Content="拼 6 寸相纸"
-                                   Margin="0,10,0,0"
-                                   HorizontalAlignment="Stretch"
-                                   Command="{Binding ComposeSheetCommand}"
-                                   IsEnabled="{Binding CanComposeSheet}" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ui:Button Content="打开图片"
-                                       IsEnabled="{Binding HasResult}"
-                                       Command="{Binding OpenResultCommand}"
-                                       Margin="0,0,8,0" />
-                            <ui:Button Content="打开输出目录"
-                                       Command="{Binding OpenOutputFolderCommand}" />
+                            <CheckBox Margin="0,0,0,4" IsChecked="{Binding IsFineMatting}" ToolTip="不勾选 = 标准模式：最快，但头发边缘一般">
+                                <TextBlock Text="精细模式（边缘更干净，速度略慢）" TextWrapping="Wrap" MaxWidth="280"/>
+                            </CheckBox>
+                            <TextBlock Text="{Binding MattingHint}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="人像按原图构图完整保留，不裁切。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                         </StackPanel>
-
-                        <TextBlock Text="首次生成会先装组件并下载抠图模型（共约 320MB），之后就快了。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-
+                    </Border>
+                    <!-- ③ 底色 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="③ 底色（可多选，一次出多张）" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <CheckBox IsChecked="{Binding RedEnabled}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0" Background="#D40000" BorderBrush="#33000000" BorderThickness="1"/>
+                                    <TextBlock Text="红底" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox IsChecked="{Binding BlueEnabled}" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0" Background="#438EDB" BorderBrush="#33000000" BorderThickness="1"/>
+                                    <TextBlock Text="蓝底" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox IsChecked="{Binding WhiteEnabled}" Margin="0,6,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,6,0" Background="#FFFFFF" BorderBrush="#33000000" BorderThickness="1"/>
+                                    <TextBlock Text="白底" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+                    <!-- ④ 输出位置 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="④ 输出位置" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding OutputDirectory, Mode=OneWay}" PlaceholderText="保存到哪个文件夹" IsReadOnly="True" ToolTip="{Binding OutputDirectory}" controls:FilePathMenu.Path="{Binding OutputDirectory}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}"/>
+                            </Grid>
+                            <TextBlock Text="文件名形如「张三_一寸_红底.jpg」，同一张照片的三种底色会一起生成。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <!-- ⑤ 生成 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="⑤ 生成" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <TextBlock Text="{Binding EngineStatusText}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            <ui:Button Content="预下载图像处理组件" Margin="0,10,0,0" HorizontalAlignment="Stretch" Command="{Binding InstallEngineCommand}" IsEnabled="{Binding CanInstallEngine}"/>
+                            <ProgressBar Height="4" Margin="0,10,0,0" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            <TextBlock Text="首次生成会先装组件并下载抠图模型（共约 320MB），之后就快了。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Style="{StaticResource ControlPanel}" Grid.Row="1" Margin="0,8,0,0">
+                <StackPanel>
+                    <ui:Button Content="生成证件照" Appearance="Primary" Margin="0,10,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanStart}" Command="{Binding GenerateCommand}"/>
+                    <ui:Button Content="拼 6 寸相纸" Margin="0,10,0,0" HorizontalAlignment="Stretch" Command="{Binding ComposeSheetCommand}" IsEnabled="{Binding CanComposeSheet}"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <ui:Button Content="打开图片" IsEnabled="{Binding HasResult}" Command="{Binding OpenResultCommand}" Margin="0,0,6,6"/>
+                        <ui:Button Content="打开输出目录" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
         <!-- 右栏：状态 / 结果 / 日志 -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="1" MinWidth="0">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*" MinHeight="0"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-
             <Border Grid.Row="0" Style="{StaticResource StatCard}" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="状态" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                    <TextBlock Text="{Binding StatusText}"
-                               Style="{StaticResource BodyTextStyle}"
-                               TextWrapping="Wrap" />
+                    <TextBlock Text="状态" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
-
-            <Border Grid.Row="1" Style="{StaticResource StatCard}" Margin="0,0,0,12"
-                    Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel>
-                    <TextBlock Text="生成结果" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                    <ListBox ItemsSource="{Binding Results}"
-                             SelectedItem="{Binding SelectedResult}"
-                             MaxHeight="150"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}"
-                                           ToolTip="{Binding}"
-                                           Style="{StaticResource CaptionTextStyle}"
-                                           TextTrimming="CharacterEllipsis"
-                                           Margin="4,2" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </StackPanel>
+            <Border Grid.Row="1" Style="{StaticResource StatCard}" Margin="0,0,0,12" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibilityConverter}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="生成结果" Style="{StaticResource SectionHeaderTextStyle}"/>
+                        <Border Background="{DynamicResource ClassicCanvasBrush}" CornerRadius="6" Padding="6" Margin="0,0,0,8">
+                            <Image Source="{Binding ResultPreviewImage, NotifyOnTargetUpdated=True}" Height="170" Stretch="Uniform" TargetUpdated="OnResultImageUpdated"/>
+                        </Border>
+                        <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="100" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" x:Name="ResultList" MouseDoubleClick="OnResultDoubleClick">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource ResultNameConverter}}" ToolTip="{Binding}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding ResultPreviewDescription}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
-
-            <Border Grid.Row="2" Style="{StaticResource StatCard}" Padding="0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Text="处理日志"
-                               Style="{StaticResource SectionHeaderTextStyle}"
-                               Margin="14,12,14,8" />
-
-                    <ListBox Grid.Row="1"
-                             ItemsSource="{Binding Logs}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             Margin="6,0,6,8">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}"
-                                           Style="{StaticResource CaptionTextStyle}"
-                                           TextWrapping="Wrap"
-                                           Margin="6,2" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-            </Border>
+            <Expander Header="处理日志" Grid.Row="2" Margin="0,8,0,0" IsExpanded="False" MaxHeight="170">
+                <Border Style="{StaticResource StatCard}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="处理日志" Style="{StaticResource SectionHeaderTextStyle}" Margin="14,12,14,8"/>
+                        <ListBox Grid.Row="1" ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="6,0,6,8" MaxHeight="110">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="6,2"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <ui:Button xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Content="复制日志" Command="{Binding CopyLogCommand}" Appearance="Transparent" Grid.Row="0" HorizontalAlignment="Right" Margin="0,4,8,4" FontSize="12" Padding="8,4"/>
+                    </Grid>
+                </Border>
+            </Expander>
         </Grid>
     </Grid>
 </Page>

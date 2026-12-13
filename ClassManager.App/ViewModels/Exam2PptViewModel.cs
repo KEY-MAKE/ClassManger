@@ -49,6 +49,7 @@ public sealed partial class Exam2PptViewModel : ObservableObject
 
     /// <summary>输出 pptx 路径。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputName))]
     private string _outputPath = string.Empty;
 
     /// <summary>生成阅读材料页。</summary>
@@ -295,6 +296,7 @@ public sealed partial class Exam2PptViewModel : ObservableObject
             return;
         }
 
+        CompletedOutputPath = string.Empty;
         _log.Clear();
         LogText = string.Empty;
         ProgressPercent = 3;
@@ -351,6 +353,7 @@ public sealed partial class Exam2PptViewModel : ObservableObject
 
             if (result.Ok)
             {
+                CompletedOutputPath = result.OutputPath;
                 ProgressPercent = 100;
                 StageText = $"完成：共 {result.SlideCount} 页";
 

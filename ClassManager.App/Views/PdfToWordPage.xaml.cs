@@ -19,6 +19,9 @@ public partial class PdfToWordPage : Page
 
     private PdfToWordViewModel? ViewModel => DataContext as PdfToWordViewModel;
 
+    private void OnCompletedVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    { if (sender is FrameworkElement element && element.IsVisible) UiMotion.Reveal(element); }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = TryGetPdf(e) is null ? DragDropEffects.None : DragDropEffects.Copy;

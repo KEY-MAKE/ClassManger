@@ -50,10 +50,43 @@ public sealed partial class RollCallViewModel : ObservableObject
     [ObservableProperty]
     private double _completionPercent;
 
-    public RollCallViewModel(IShell shell)
+    private readonly ISettingsService _settings;
+    private readonly Func<int, CancellationToken, Task> _delay;
+    private CancellationTokenSource? _animation;
+    private string _settledText = "等待点名...";
+    private bool _settledHasResult;
+    public event EventHandler? ResultRevealed;
+    public IReadOnlyList<RollEffectMode> EffectModes { get; } = Enum.GetValues<RollEffectMode>();
+    [ObservableProperty] private RollEffectMode _effectMode;
+    [ObservableProperty] private bool _soundEnabled;
+    [ObservableProperty] private bool _isRolling;
+    [ObservableProperty] private StudentRow? _currentStudent;
+    [ObservableProperty] private bool _followResult = true;
+    public bool CanRoll => HasData && !IsRolling;
+    public string RollButtonText => IsRolling ? "正在点名…" : Mode switch
+    { RollCallMode.Sequential => "顺序点名", RollCallMode.UncalledOnly => "点未点名学生", _ => "随机点名" };
+
+    partial void OnIsRollingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRoll));
+        OnPropertyChanged(nameof(RollButtonText));
+        RollCommand.NotifyCanExecuteChanged();
+    }
+    partial void OnEffectModeChanged(RollEffectMode value)
+    { if (_settings is not null) { _settings.Current.RollEffect = value; _settings.Save(); } }
+    partial void OnSoundEnabledChanged(bool value)
+    { if (_settings is not null) { _settings.Current.RollSound = value; _settings.Save(); } }
+
+    public RollCallViewModel(IShell shell) : this(shell, AppServices.RollCall, AppServices.Settings) { }
+    public RollCallViewModel(IShell shell, IRollCallService roll, ISettingsService settings,
+        Func<int, CancellationToken, Task>? delay = null)
     {
         _shell = shell;
-        _roll = AppServices.RollCall;
+        _roll = roll;
+        _settings = settings;
+        _delay = delay ?? ((milliseconds, ct) => Task.Delay(milliseconds, ct));
+        _effectMode = settings.Current.RollEffect;
+        _soundEnabled = settings.Current.RollSound;
 
         FilteredStudents = CollectionViewSource.GetDefaultView(Students);
         FilteredStudents.Filter = FilterPredicate;
@@ -80,38 +113,73 @@ public sealed partial class RollCallViewModel : ObservableObject
 
     partial void OnModeChanged(RollCallMode value)
     {
+        CancelAnimation();
         _roll.Mode = value;
+        OnPropertyChanged(nameof(RollButtonText));
         OnPropertyChanged(nameof(ModeHint));
     }
 
-    partial void OnTotalChanged(int value) => OnPropertyChanged(nameof(HasData));
+    partial void OnTotalChanged(int value)
+    { OnPropertyChanged(nameof(HasData)); OnPropertyChanged(nameof(CanRoll)); RollCommand.NotifyCanExecuteChanged(); }
 
     [RelayCommand]
     private Task Import() => _shell.ImportRosterAsync();
 
-    [RelayCommand]
-    private void Roll()
+    [RelayCommand(CanExecute = nameof(CanRoll))]
+    private async Task RollAsync()
     {
-        if (!HasData)
+        if (!CanRoll) return;
+        using var animation = new CancellationTokenSource();
+        _animation = animation;
+        IsRolling = true;
+        try
         {
-            _shell.ShowToast("提示", "请先导入班级成绩单", ControlAppearance.Caution);
-            return;
+            var animated = EffectMode != RollEffectMode.None && (Application.Current is null || UiMotion.Enabled);
+            if (animated && Mode != RollCallMode.Sequential)
+            {
+                var called = _roll.History.Select(r => r.StudentName).ToHashSet(StringComparer.Ordinal);
+                var candidates = _roll.Students.Where(s => Mode != RollCallMode.UncalledOnly || !called.Contains(s.Name)).ToList();
+                if (candidates.Count == 0)
+                { _shell.ShowToast("点名完成", "所有学生都已点到！", ControlAppearance.Info); return; }
+                CurrentStudent = null;
+                var intervals = EffectMode == RollEffectMode.Lively ? new[] { 30, 35, 45, 55, 70, 90, 120, 160 } : new[] { 35, 45, 60, 85, 110, 140 };
+                foreach (var interval in intervals)
+                {
+                    animation.Token.ThrowIfCancellationRequested();
+                    ResultText = candidates[Random.Shared.Next(candidates.Count)].Name;
+                    HasResult = true;
+                    await _delay(interval, animation.Token);
+                }
+            }
+            animation.Token.ThrowIfCancellationRequested();
+            // 候选快切不操作真实记录，动画结束只提交一次。
+            _roll.Mode = Mode;
+            var result = _roll.Roll();
+            if (result is null)
+            { _shell.ShowToast("点名完成", "所有学生都已点到！", ControlAppearance.Info); return; }
+            _settledText = result.Student.Name;
+            _settledHasResult = true;
+            ResultText = _settledText;
+            HasResult = true;
+            RefreshCalledStates();
+            UpdateStats();
+            CurrentStudent = Students.FirstOrDefault(s => s.Name == result.Student.Name);
+            if (FollowResult && CurrentStudent is not null && !FilteredStudents.Contains(CurrentStudent)) SearchText = string.Empty;
+            _shell.SetStatus($"点到: {result.Student.Name} - {result.Timestamp:HH:mm:ss}");
+            ResultRevealed?.Invoke(this, EventArgs.Empty);
+            if (SoundEnabled) { try { System.Media.SystemSounds.Asterisk.Play(); } catch { } }
         }
-
-        _roll.Mode = Mode;
-        var result = _roll.Roll();
-        if (result is null)
+        catch (OperationCanceledException) { }
+        finally
         {
-            _shell.ShowToast("点名完成", "所有学生都已点到！", ControlAppearance.Info);
-            return;
+            ResultText = _settledText;
+            HasResult = _settledHasResult;
+            if (_settledHasResult && CurrentStudent is null) CurrentStudent = Students.FirstOrDefault(s => s.Name == _settledText);
+            if (ReferenceEquals(_animation, animation)) { _animation = null; IsRolling = false; }
         }
-
-        ResultText = result.Student.Name;
-        HasResult = true;
-        RefreshCalledStates();
-        UpdateStats();
-        _shell.SetStatus($"点到: {result.Student.Name} - {result.Timestamp:HH:mm:ss}");
     }
+
+    public void CancelAnimation() => _animation?.Cancel();
 
     [RelayCommand]
     private async Task ResetRoll()
@@ -135,7 +203,11 @@ public sealed partial class RollCallViewModel : ObservableObject
             return;
         }
 
+        CancelAnimation();
         _roll.Reset();
+        _settledText = "等待点名...";
+        _settledHasResult = false;
+        CurrentStudent = null;
         ResultText = "等待点名...";
         HasResult = false;
         RefreshCalledStates();
@@ -163,6 +235,10 @@ public sealed partial class RollCallViewModel : ObservableObject
     [RelayCommand]
     private void ClearResult()
     {
+        CancelAnimation();
+        _settledText = "等待点名...";
+        _settledHasResult = false;
+        CurrentStudent = null;
         ResultText = "等待点名...";
         HasResult = false;
     }
@@ -171,7 +247,11 @@ public sealed partial class RollCallViewModel : ObservableObject
     {
         Application.Current?.Dispatcher.Invoke(() =>
         {
-            ResultText = "等待点名...";
+            CancelAnimation();
+            _settledText = "等待点名...";
+            _settledHasResult = false;
+            CurrentStudent = null;
+            ResultText = _settledText;
             HasResult = false;
             LoadFromService();
         });
@@ -194,7 +274,19 @@ public sealed partial class RollCallViewModel : ObservableObject
     {
         try
         {
+            CancelAnimation();
+            if (_roll.History.LastOrDefault() is { } latest)
+            {
+                _settledText = latest.StudentName;
+                _settledHasResult = true;
+                ResultText = _settledText;
+                HasResult = true;
+                CurrentStudent = Students.FirstOrDefault(s => s.Name == latest.StudentName);
+                ResultRevealed?.Invoke(this, EventArgs.Empty);
+            }
+            else ClearResult();
             RefreshCalledStates();
+            UpdateStats();
         }
         catch
         {

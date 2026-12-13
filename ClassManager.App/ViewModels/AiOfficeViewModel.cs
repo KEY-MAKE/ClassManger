@@ -436,11 +436,16 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     /// </para>
     /// <para>「完全访问」模式是用户明确授权的，不隔离 —— 沿用他选的那个根目录。</para>
     /// </summary>
+    private IProgress<string> CreateToolProgress() => new Progress<string>(message =>
+    {
+        if (IsBusy && _cts is { IsCancellationRequested: false }) StatusText = message;
+    });
+
     private AiFileTools CreateTools()
     {
         if (_settings.PermissionMode == AiPermissionMode.FullDisk)
         {
-            return new AiFileTools(_settings, ConfirmWriteAsync);
+            return new AiFileTools(_settings, ConfirmWriteAsync, progress: CreateToolProgress());
         }
 
         var folder = ConversationFolder();
@@ -456,7 +461,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         catch
         {
             // 建不出来就退回根工作区，别让工具直接不可用
-            return new AiFileTools(_settings, ConfirmWriteAsync);
+            return new AiFileTools(_settings, ConfirmWriteAsync, progress: CreateToolProgress());
         }
 
         var scoped = new AiSettings
@@ -466,7 +471,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             LastConversationId = _settings.LastConversationId,
         };
 
-        return new AiFileTools(scoped, ConfirmWriteAsync);
+        return new AiFileTools(scoped, ConfirmWriteAsync, progress: CreateToolProgress());
     }
 
     /// <summary>把服务里的模型目录铺到下拉框，默认选中首选模型。</summary>
@@ -1396,7 +1401,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     StatusText = $"正在{AiErrorPhrases.Label(call.Name).Split('（')[0]}…";
 
                     var clock = Stopwatch.StartNew();
-                    var output = await _tools.ExecuteAsync(call.Name, call.Arguments, token).ConfigureAwait(true);
+                    var output = await Task.Run(() => _tools.ExecuteAsync(call.Name, call.Arguments, token), token).ConfigureAwait(true);
                     clock.Stop();
 
                     var (status, digest) = ClassifyToolOutput(output);
@@ -1419,10 +1424,10 @@ public sealed partial class AiOfficeViewModel : ObservableObject
 
                     // 写入类工具成功 → 往对话里插一张产物卡（点一下就能打开文件，
                     // 不用再去目录里翻）。同一轮的多个产物各占一张，不合并。
-                    var artifact = ChatItem.CreateArtifactFromToolResult(call.Name, output, WorkspacePath);
-
-                    if (artifact is not null)
+                    foreach (var artifact in ChatItem.CreateArtifactsFromToolResult(call.Name, output, WorkspacePath))
                     {
+                        foreach (var previous in Messages.Where(m => m.IsArtifact && string.Equals(m.ArtifactPath, artifact.ArtifactPath, StringComparison.OrdinalIgnoreCase)).ToList()) Messages.Remove(previous);
+                        _artifacts.RemoveAll(m => string.Equals(m.ArtifactPath, artifact.ArtifactPath, StringComparison.OrdinalIgnoreCase));
                         Messages.Add(artifact);
 
                         // 卡片同时记一条 artifact 消息：它只进会话文件、不进 _history，
@@ -1435,6 +1440,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                     Persist();
                 }
 
+                CompactHistoryIfNeeded();
                 StatusText = "模型正在继续…";
 
                 // 轮次之间稍作停顿，避免连续请求把通道打到限流
@@ -1628,6 +1634,9 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     /// </summary>
     private Task<bool> ConfirmWriteAsync(AiWriteRequest request)
     {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            return dispatcher.InvokeAsync(() => ConfirmWriteAsync(request)).Task.Unwrap();
         if (_writesApprovedForSession)
         {
             return Task.FromResult(true);
@@ -1914,6 +1923,14 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         {
             return (ToolCallEntry.StatusFailed, "没有任何返回");
         }
+
+        try
+        {
+            if (JsonNode.Parse(text) is JsonObject result && result["ok"] is JsonValue flag && flag.TryGetValue<bool>(out var ok))
+                return ok ? (ToolCallEntry.StatusSuccess, null) : (ToolCallEntry.StatusFailed, Shorten(result["error"]?.ToString() ?? "执行未完成，请查看工具返回值", 100));
+        }
+        catch (System.Text.Json.JsonException) { }
+        if (Regex.IsMatch(text, @"^退出码\s+(?!0(?:\s|$))-?\d+")) return (ToolCallEntry.StatusFailed, Shorten(text, 100));
 
         if (text.Contains("用户拒绝", StringComparison.Ordinal))
         {

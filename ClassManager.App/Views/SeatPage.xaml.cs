@@ -35,6 +35,8 @@ public partial class SeatPage : Page
 
             SeatMap.SeatDropped -= OnSeatDropped;
             SeatMap.SeatDropped += OnSeatDropped;
+            SeatMap.SeatClearRequested -= OnSeatClearRequested;
+            SeatMap.SeatClearRequested += OnSeatClearRequested;
         }
     }
 
@@ -54,6 +56,9 @@ public partial class SeatPage : Page
         }
     }
 
+    private void OnSeatClearRequested(object? sender, SeatClickEventArgs e)
+    { if (DataContext is SeatViewModel vm) vm.ClearSeatCommand.Execute(new ClassManager.App.Models.SeatPosition(e.Row, e.Col)); }
+
     private void OnShowPaletteClick(object sender, RoutedEventArgs e) => ShowPalette();
 
     /// <summary>显示（或聚焦）学生名单侧栏。</summary>
@@ -72,7 +77,7 @@ public partial class SeatPage : Page
 
         var owner = Window.GetWindow(this);
 
-        _palette = new StudentPaletteWindow(viewModel.StudentChips)
+        _palette = new StudentPaletteWindow(viewModel.StudentChips, viewModel.UndoCommand)
         {
             Owner = owner,
         };

@@ -109,6 +109,12 @@ public static class AiErrorPhrases
     /// <summary>工具名 → 中文口语名（工具活动条里中英并列用：`生成 Word（write_docx）`）。</summary>
     public static string Label(string? toolName) => toolName switch
     {
+        "inspect_environment" => "检查环境",
+        "prepare_python" => "准备 Python",
+        "search_files" => "查找文件",
+        "inspect_file" => "核实文件",
+        "read_text" => "分段读文本",
+        "edit_text" => "精确修改",
         "write_file" => "写文件",
         "write_docx" => "生成 Word",
         "write_xlsx" => "生成 Excel",

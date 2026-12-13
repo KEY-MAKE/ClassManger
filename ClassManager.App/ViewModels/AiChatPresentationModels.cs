@@ -180,6 +180,35 @@ public sealed partial class ChatItem : ObservableObject
     /// <param name="toolName">工具名。</param>
     /// <param name="output">工具返回给模型的文本。</param>
     /// <param name="workspaceRoot">工作区根目录（用于把路径说成相对位置，可空）。</param>
+    public static IReadOnlyList<ChatItem> CreateArtifactsFromToolResult(string toolName, string? output, string? workspaceRoot)
+    {
+        var items = new List<ChatItem>();
+        if (toolName is "run_python" or "pdf_to_word" or "edit_text")
+        {
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(output ?? "{}");
+                if (!json.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) return items;
+                if (!json.RootElement.TryGetProperty("artifacts", out var files)) return items;
+                foreach (var file in files.EnumerateArray().Take(30))
+                {
+                    var path = file.GetString();
+                    if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path)) continue;
+                    var info = new FileInfo(path);
+                    items.Add(new ChatItem { Role = "artifact", ArtifactPath = path, ArtifactName = info.Name,
+                        ArtifactSize = info.Length, ArtifactVerified = VerifyArtifact(path, info.Length), _artifactBasePath = workspaceRoot ?? "" });
+                }
+            }
+            catch (System.Text.Json.JsonException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return items;
+        }
+        var legacy = CreateArtifactFromToolResult(toolName, output, workspaceRoot);
+        if (legacy is not null) items.Add(legacy);
+        return items;
+    }
+
     public static ChatItem? CreateArtifactFromToolResult(string toolName, string? output, string? workspaceRoot)
     {
         if (toolName is not ("write_file" or "write_docx" or "write_xlsx" or "write_pptx"))

@@ -13,6 +13,8 @@ public enum ThemePreference
     Dark,
 }
 
+public enum RollEffectMode { None, Light, Lively }
+
 /// <summary>作者信息（保留原「编辑作者信息」功能，作为「关于」的次级入口）。</summary>
 public sealed class AuthorInfo
 {
@@ -42,6 +44,8 @@ public sealed class AppSettings
     /// <summary>主题偏好。默认浅色（不再跟随系统）。</summary>
     public ThemePreference Theme { get; set; } = ThemePreference.Light;
     public bool GenerateDemoScores { get; set; } = true;
+    public RollEffectMode RollEffect { get; set; } = RollEffectMode.Light;
+    public bool RollSound { get; set; }
     public string? LastImportDirectory { get; set; }
     public string? LastExportDirectory { get; set; }
     public string? InstallDirectory { get; set; }

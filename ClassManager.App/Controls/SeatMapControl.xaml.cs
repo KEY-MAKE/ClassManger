@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Media.Animation;
 using ClassManager.App.Models;
 using ClassManager.App.Services;
 
@@ -65,6 +66,7 @@ public partial class SeatMapControl : UserControl
         // 接收「学生名单」窗口拖过来的名字
         AllowDrop = true;
         DragOver += OnDragOverSeat;
+        DragLeave += (_, _) => ClearDropIndicator();
         Drop += OnDropSeat;
 
         Loaded += (_, _) =>
@@ -133,7 +135,7 @@ public partial class SeatMapControl : UserControl
         }
     }
 
-    private void OnThemeChanged(object? sender, ThemePreference preference) => ApplyCanvasBackground();
+    private void OnThemeChanged(object? sender, ThemePreference preference) { ApplyCanvasBackground(); Redraw(); }
 
     /// <summary>布局版本号：自增触发重绘。</summary>
     public static readonly DependencyProperty LayoutVersionProperty =
@@ -168,6 +170,8 @@ public partial class SeatMapControl : UserControl
 
     /// <summary>学生名字被拖到某个座位上（跨窗口拖放）。</summary>
     public event EventHandler<SeatDropEventArgs>? SeatDropped;
+    public event EventHandler<SeatClickEventArgs>? SeatClearRequested;
+    private Rectangle? _dropIndicator;
 
     private static void OnVisualPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -186,6 +190,7 @@ public partial class SeatMapControl : UserControl
         }
 
         Surface.Children.Clear();
+        _dropIndicator = null;
 
         var layout = AppServices.Seating.Layout;
         var showHeaders = layout.ShowHeaders;
@@ -259,6 +264,13 @@ public partial class SeatMapControl : UserControl
             thickness = 1d;
         }
 
+        var dark = CurrentCanvasColor() != SeatMapPalette.CanvasBackground;
+        if (dark)
+        {
+            fill = isSelected ? Color.FromRgb(0x37, 0x5C, 0x82)
+                : student is null ? Color.FromRgb(0x26, 0x2C, 0x36) : Color.FromRgb(0x27, 0x3E, 0x57);
+            border = isSelected ? Color.FromRgb(0x68, 0xAF, 0xFC) : Color.FromRgb(0x61, 0x78, 0x8E);
+        }
         var rect = new Rectangle
         {
             Width = SeatMapGeometry.SeatWidth,
@@ -272,6 +284,7 @@ public partial class SeatMapControl : UserControl
         rect.Tag = new SeatPosition(row, col);
         rect.Cursor = Cursors.Hand;
         rect.MouseLeftButtonDown += OnSeatMouseDown;
+        rect.MouseRightButtonUp += (_, e) => { SeatClearRequested?.Invoke(this, new SeatClickEventArgs(row, col)); e.Handled = true; };
         Canvas.SetLeft(rect, x);
         Canvas.SetTop(rect, y);
         Surface.Children.Add(rect);
@@ -285,7 +298,7 @@ public partial class SeatMapControl : UserControl
                 y + SeatMapGeometry.SeatHeight / 2d,
                 12d,
                 FontWeights.Normal,
-                new SolidColorBrush(SeatMapPalette.NameText),
+                new SolidColorBrush(dark ? Color.FromRgb(0xE7, 0xEB, 0xF2) : SeatMapPalette.NameText),
                 SeatMapGeometry.SeatWidth - 12d);
         }
     }
@@ -294,7 +307,7 @@ public partial class SeatMapControl : UserControl
     private void DrawColumnHeaders(SeatLayout layout, double[] xs)
     {
         var centerY = SeatMapGeometry.MarginY(true) / 2d;
-        var brush = new SolidColorBrush(SeatMapPalette.LabelText);
+        var brush = Application.Current?.TryFindResource("TextFillColorSecondaryBrush") as Brush ?? new SolidColorBrush(SeatMapPalette.LabelText);
 
         for (var col = 0; col < layout.Cols; col++)
         {
@@ -312,7 +325,7 @@ public partial class SeatMapControl : UserControl
     private void DrawRowLabels(SeatLayout layout, double[] ys)
     {
         var rightX = SeatMapGeometry.MarginX(true) - 8d;
-        var brush = new SolidColorBrush(SeatMapPalette.LabelText);
+        var brush = Application.Current?.TryFindResource("TextFillColorSecondaryBrush") as Brush ?? new SolidColorBrush(SeatMapPalette.LabelText);
 
         for (var row = 0; row < layout.Rows; row++)
         {
@@ -369,33 +382,45 @@ public partial class SeatMapControl : UserControl
 
     private void OnDragOverSeat(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.Text)
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
+        ClearDropIndicator();
+        var name = e.Data.GetDataPresent(DataFormats.Text) ? (e.Data.GetData(DataFormats.Text) as string)?.Trim() : null;
+        var seat = HitTestSeat(e.GetPosition(Surface));
+        var valid = name is not null && AppServices.Seating.Students.Any(s => s.Name == name)
+            && seat is { } pos && AppServices.Seating.GetStudentAt(pos.Row, pos.Col) is null;
+        e.Effects = valid ? DragDropEffects.Copy : DragDropEffects.None;
+        if (valid && seat is { } target) ShowDropIndicator(target);
         e.Handled = true;
     }
 
     private void OnDropSeat(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.Text))
-        {
-            return;
-        }
-
-        var name = (e.Data.GetData(DataFormats.Text) as string)?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return;
-        }
-
-        var position = HitTestSeat(e.GetPosition(Surface));
-        if (position is null)
-        {
-            return;
-        }
-
-        SeatDropped?.Invoke(this, new SeatDropEventArgs(position.Value.Row, position.Value.Col, name));
+        if (e.Data.GetDataPresent(DataFormats.Text) && e.Data.GetData(DataFormats.Text) is string name)
+            DropStudentAt(name, e.GetPosition(Surface));
+        else ClearDropIndicator();
         e.Handled = true;
+    }
+
+    /// <summary>跨窗口 Drop 的共用处理路径；坐标以内部画布为准，包含讲台侧位。</summary>
+    public bool DropStudentAt(string studentName, Point surfacePoint)
+    {
+        ClearDropIndicator();
+        var name = studentName.Trim();
+        if (name.Length == 0 || !AppServices.Seating.Students.Any(s => s.Name == name)) return false;
+        var position = HitTestSeat(surfacePoint);
+        if (position is not { } target) return false;
+        SeatDropped?.Invoke(this, new SeatDropEventArgs(target.Row, target.Col, name));
+        var success = AppServices.Seating.GetStudentAt(target.Row, target.Col) == name;
+        if (success && UiMotion.Enabled)
+        {
+            ShowDropIndicator(target);
+            if (_dropIndicator is { } indicator)
+            {
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220));
+                fade.Completed += (_, _) => { Surface.Children.Remove(indicator); if (ReferenceEquals(_dropIndicator, indicator)) _dropIndicator = null; };
+                indicator.BeginAnimation(OpacityProperty, fade);
+            }
+        }
+        return success;
     }
 
     /// <summary>按坐标找座位（座位矩形自带 SeatPosition 标签）。</summary>
@@ -419,6 +444,18 @@ public partial class SeatMapControl : UserControl
         }
 
         return null;
+    }
+
+    private void ClearDropIndicator()
+    { if (_dropIndicator is not null) Surface.Children.Remove(_dropIndicator); _dropIndicator = null; }
+
+    private void ShowDropIndicator(SeatPosition target)
+    {
+        var seat = Surface.Children.OfType<FrameworkElement>().FirstOrDefault(e => e.Tag is SeatPosition pos && pos == target);
+        if (seat is null) return;
+        _dropIndicator = new Rectangle { Width = seat.Width, Height = seat.Height, Stroke = new SolidColorBrush(SeatMapPalette.AccentBlue), StrokeThickness = 3, Fill = Brushes.Transparent, IsHitTestVisible = false, RadiusX = 3, RadiusY = 3 };
+        Canvas.SetLeft(_dropIndicator, Canvas.GetLeft(seat)); Canvas.SetTop(_dropIndicator, Canvas.GetTop(seat));
+        Surface.Children.Add(_dropIndicator);
     }
 
     /// <summary>添加居中的文本块（可选限定宽度以自动折行）。</summary>

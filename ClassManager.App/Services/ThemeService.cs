@@ -17,6 +17,10 @@ public sealed class ThemeService : IThemeService
         // 座位画布已改为固定蓝白（SeatMapPalette），不再依赖主题刷；此处仅保留仍被引用的业务键。
         ("SeatSelectedBrush", "#0078D4", "#4CC2FF"),
         ("SeatedChipBrush", "#C8E6C9", "#2E4A34"),
+        ("ClassicCanvasBrush", "#F3F5F8", "#181B20"),
+        ("ClassicSurfaceBrush", "#FFFFFF", "#23272E"),
+        ("ClassicStrokeBrush", "#DFE5ED", "#3B424E"),
+        ("ClassicSelectionBrush", "#EAF3FF", "#273E57"),
         ("AiCanvasBrush", "#FBFAF8", "#20201E"),
         ("AiSidebarBrush", "#F2F1ED", "#191918"),
         ("AiSurfaceBrush", "#FFFFFF", "#282826"),

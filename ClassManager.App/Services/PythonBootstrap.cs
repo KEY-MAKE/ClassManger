@@ -20,6 +20,8 @@ namespace ClassManager.App.Services;
 /// </summary>
 public static class PythonBootstrap
 {
+    private static readonly SemaphoreSlim InstallGate = new(1, 1);
+
     /// <summary>要装的版本。</summary>
     private const string Version = "3.12.10";
 
@@ -65,6 +67,13 @@ public static class PythonBootstrap
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
+        await InstallGate.WaitAsync(ct).ConfigureAwait(false);
+        try { return await EnsureCoreAsync(progress, ct).ConfigureAwait(false); }
+        finally { InstallGate.Release(); }
+    }
+
+    private static async Task<InstallResult> EnsureCoreAsync(IProgress<string>? progress, CancellationToken ct)
+    {
         // 1) 已经有可用的（系统装的 / 之前装过的）→ 直接用
         var existing = ToolInstaller.FindPython();
 
@@ -106,7 +115,7 @@ public static class PythonBootstrap
 
             var (code, log) = await RunInstallerAsync(installer, ct).ConfigureAwait(false);
 
-            if (code != 0)
+            if (code is not (0 or 3010))
             {
                 return new InstallResult(
                     false,
@@ -117,7 +126,9 @@ public static class PythonBootstrap
             }
 
             // 4) 重新找一遍并确认 pip 可用
-            var installed = ToolInstaller.FindPython();
+            var localRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var expected = Path.Combine(localRoot, "Programs", "Python", "Python312", "python.exe");
+            var installed = File.Exists(expected) ? expected : ToolInstaller.FindInstalledPython();
 
             if (installed is null)
             {
@@ -133,11 +144,9 @@ public static class PythonBootstrap
                     true);
             }
 
-            // 装完顺手把 pip 全局源配成国内镜像 —— 之后用户在任何地方跑 pip 都快，
-            // 不用再记 -i 参数（老师更不可能记这个）。
-            PackageMirrors.ConfigureGlobalPipIndex();
+            // Agent 的包安装使用显式镜像参数，不修改老师已有的全局 pip 配置。
 
-            return new InstallResult(true, "Python 安装完成，pip 已配置国内镜像源。", installed, true);
+            return new InstallResult(true, "Python 安装完成，扩展库会使用内置镜像回退机制。", installed, true);
         }
         catch (OperationCanceledException)
         {
@@ -432,42 +441,8 @@ public static class PythonBootstrap
     }
 
     /// <summary>检查这个 python 有没有 pip。</summary>
-    private static async Task<bool> HasPipAsync(string python, CancellationToken ct)
-    {
-        try
-        {
-            var startInfo = new ProcessStartInfo(python)
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-
-            startInfo.ArgumentList.Add("-m");
-            startInfo.ArgumentList.Add("pip");
-            startInfo.ArgumentList.Add("--version");
-
-            using var process = Process.Start(startInfo);
-
-            if (process is null)
-            {
-                return false;
-            }
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
-
-            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
-            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-
-            return process.ExitCode == 0 && output.Contains("pip", StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private static Task<bool> HasPipAsync(string python, CancellationToken ct)
+        => AgentPythonEnvironment.ProbeAsync(python, true, ct);
 
     private static void TryDelete(string path)
     {

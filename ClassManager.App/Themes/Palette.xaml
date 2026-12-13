@@ -14,6 +14,10 @@
     -->
 
     <SolidColorBrush x:Key="SeatSelectedBrush" Color="#0078D4" />
+    <SolidColorBrush x:Key="ClassicCanvasBrush" Color="#F3F5F8" />
+    <SolidColorBrush x:Key="ClassicSurfaceBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ClassicStrokeBrush" Color="#DFE5ED" />
+    <SolidColorBrush x:Key="ClassicSelectionBrush" Color="#EAF3FF" />
     <SolidColorBrush x:Key="SeatedChipBrush" Color="#C8E6C9" />
 
 </ResourceDictionary>

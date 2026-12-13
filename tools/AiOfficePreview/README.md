@@ -14,3 +14,15 @@ dotnet run --project tools/AiOfficePreview -- --capture --exercise
 `--capture` 在渲染后保存 PNG、布局尺寸与错误日志，然后退出。`--small` 使用 1024×640，默认 1400×850；`--long` 构造 204 条消息；`--exercise` 检查输入高度、Markdown、滚动跟随、阅读位置、回到最新、草稿与导航状态。产物位于仓库根 `.tmp-ai-preview/`，已被 Git 忽略。
 
 模拟数据仅供界面与交互验收，不代表真实模型的输出质量或 Office 保真排版能力。
+
+## 0.69 原版业务页
+
+使用 `--classic`，模块可选 `roll`、`seat`、`exam`、`pdf`、`photo`，继续支持 `--dark`、`--small`、`--capture`、`--exercise`。`--empty` 可查看未导入数据的状态，不与依赖样本的 `--exercise` 同用。
+
+```powershell
+dotnet run --project tools/AiOfficePreview -- --classic --module=roll --capture --exercise
+dotnet run --project tools/AiOfficePreview -- --classic --module=seat --small --dark --capture --exercise
+dotnet run --project tools/AiOfficePreview -- --classic --module=photo --capture --exercise
+```
+
+产物在 `.tmp-ai-preview/classic/`。使用真实页面与控件，课件和图像服务为离线替身；画布 Drop 路由检查不等同于真实鼠标手势的完整人工测试。

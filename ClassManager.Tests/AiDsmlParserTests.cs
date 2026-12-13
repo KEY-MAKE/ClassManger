@@ -165,8 +165,11 @@ public class AiDsmlParserTests
                 $"{spec.Name} 缺少参数 schema");
 
             Assert.Contains("\"properties\"", spec.ParametersJson, StringComparison.Ordinal);
-            Assert.DoesNotContain("\"properties\":{}", spec.ParametersJson, StringComparison.Ordinal);
-            Assert.Contains("\"required\"", spec.ParametersJson, StringComparison.Ordinal);
+            if (spec.Name is not ("inspect_environment" or "prepare_python"))
+            {
+                Assert.DoesNotContain("\"properties\":{}", spec.ParametersJson, StringComparison.Ordinal);
+                Assert.Contains("\"required\"", spec.ParametersJson, StringComparison.Ordinal);
+            }
         }
     }
 
@@ -176,6 +179,12 @@ public class AiDsmlParserTests
         // 每个工具声明的必填参数，必须真的被代码读取，否则模型传对了也会被忽略
         var expected = new System.Collections.Generic.Dictionary<string, string[]>
         {
+            ["inspect_environment"] = Array.Empty<string>(),
+            ["prepare_python"] = new[] { "needs_pip" },
+            ["search_files"] = new[] { "query" },
+            ["inspect_file"] = new[] { "path" },
+            ["read_text"] = new[] { "path", "start_line", "line_count" },
+            ["edit_text"] = new[] { "path", "old_text", "new_text" },
             ["list_files"] = new[] { "path" },
             ["read_file"] = new[] { "path" },
             ["write_file"] = new[] { "path", "content" },

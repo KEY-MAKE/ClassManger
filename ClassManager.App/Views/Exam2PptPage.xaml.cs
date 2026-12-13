@@ -17,17 +17,22 @@ public partial class Exam2PptPage : Page
 
         // NavigationView 不给 Page 限高，这里把页面钉到宿主高度（详见 PageHeightBinder）
         Loaded += (_, _) => PageHeightBinder.Attach(this, Root);
+        Loaded += (_, _) => BindViewModel(DataContext as Exam2PptViewModel);
+        Unloaded += (_, _) => BindViewModel(null);
         DataContextChanged += OnDataContextChanged;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    { if (IsLoaded) BindViewModel(e.NewValue as Exam2PptViewModel); }
+
+    private void BindViewModel(Exam2PptViewModel? viewModel)
     {
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
 
-        _viewModel = DataContext as Exam2PptViewModel;
+        _viewModel = viewModel;
 
         if (_viewModel is not null)
         {
@@ -42,6 +47,9 @@ public partial class Exam2PptPage : Page
             LogBox.ScrollToEnd();
         }
     }
+
+    private void OnCompletedVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    { if (sender is FrameworkElement element && element.IsVisible) UiMotion.Reveal(element); }
 
     private void OnDragOver(object sender, DragEventArgs e)
     {

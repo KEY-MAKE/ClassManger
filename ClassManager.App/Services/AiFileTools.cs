@@ -19,19 +19,23 @@ public sealed class AiWriteRequest
 }
 
 /// <summary>
-/// 提供给模型的本地文件工具。默认沙箱在「工作区」内；全盘模式由设置放开。
+/// 提供给模型的本地文件工具。文件工具默认限制在「工作区」内；全盘模式由设置放开。脚本不具备 OS 沙箱。
 /// 写操作在「仅工作区」模式下必须先经用户确认。
 /// </summary>
-public sealed class AiFileTools
+public sealed partial class AiFileTools
 {
     private const int MaxReadBytes = 64 * 1024;
 
     private readonly AiSettings _settings;
+    private readonly IAgentPythonEnvironment _pythonEnvironment;
+    private readonly IProgress<string>? _progress;
     private readonly Func<AiWriteRequest, Task<bool>> _confirmWrite;
 
-    public AiFileTools(AiSettings settings, Func<AiWriteRequest, Task<bool>> confirmWrite)
+    public AiFileTools(AiSettings settings, Func<AiWriteRequest, Task<bool>> confirmWrite, IAgentPythonEnvironment? pythonEnvironment = null, IProgress<string>? progress = null)
     {
         _settings = settings;
+        _pythonEnvironment = pythonEnvironment ?? new AgentPythonEnvironment();
+        _progress = progress;
         _confirmWrite = confirmWrite;
     }
 
@@ -159,7 +163,7 @@ public sealed class AiFileTools
             {"type":"object","properties":{"path":{"type":"string","description":"目录路径"}},"required":["path"]}
             """,
         },
-    };
+    }.Concat(ExtendedSpecs).ToArray();
 
     /// <summary>执行一个工具调用，返回给模型的文本结果。</summary>
     public async Task<string> ExecuteAsync(string name, string argumentsJson, CancellationToken ct)
@@ -174,12 +178,18 @@ public sealed class AiFileTools
             return $"参数不是合法 JSON：{ex.Message}";
         }
 
-        var rawPath = args?["path"]?.GetValue<string>() ?? string.Empty;
-
         try
         {
+            ct.ThrowIfCancellationRequested();
+            var rawPath = args?["path"]?.GetValue<string>() ?? string.Empty;
             return name switch
             {
+                "inspect_environment" => InspectEnvironment(),
+                "prepare_python" => await PreparePythonAsync(args?["needs_pip"]?.GetValue<bool>() ?? false, ct).ConfigureAwait(false),
+                "search_files" => SearchFiles(rawPath, args?["query"]?.GetValue<string>() ?? "", ct),
+                "inspect_file" => InspectFile(rawPath),
+                "read_text" => ReadTextRange(rawPath, args?["start_line"]?.GetValue<int>() ?? 1, args?["line_count"]?.GetValue<int>() ?? 100, ct),
+                "edit_text" => await EditTextAsync(rawPath, args?["old_text"]?.GetValue<string>() ?? "", args?["new_text"]?.GetValue<string>() ?? "", ct).ConfigureAwait(false),
                 "list_files" => ListFiles(rawPath),
                 "read_file" => ReadFile(rawPath),
                 "write_file" => await WriteFileAsync(rawPath, args?["content"]?.GetValue<string>() ?? string.Empty, ct)
@@ -204,6 +214,7 @@ public sealed class AiFileTools
                 _ => $"未知工具：{name}",
             };
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             return $"工具执行失败：{ex.Message}";
@@ -628,7 +639,7 @@ public sealed class AiFileTools
         var approved = await _confirmWrite(new AiWriteRequest
         {
             FullPath = isNode ? installer.NodeToolsDirectory : installer.PythonToolsDirectory,
-            Content = $"将要安装工具包：{package}\n来源：{(isNode ? "npm 官方源" : "PyPI 官方源")}\n命令：{command}",
+            Content = $"将要安装工具包：{package}\n若本机无可用 Python/pip，会自动下载用户级 Python（约 25MB）；扩展库放在当前工作区。\n来源：{(isNode ? "npm 镜像" : "PyPI（国内镜像回退至官方）")}\n命令：{command}",
             IsNewFile = true,
             ExistingLength = 0,
         }).ConfigureAwait(false);
@@ -681,16 +692,16 @@ public sealed class AiFileTools
         }
 
         var service = new PdfToWordService();
-        var result = await service.ConvertAsync(source, target, null, ct).ConfigureAwait(false);
+        target ??= ResolvePath(Path.ChangeExtension(source, ".docx"));
+        if (!await ConfirmWriteAsync(target, "PDF 转 Word：" + source, ct).ConfigureAwait(false)) return "用户拒绝了这次写入。";
+        var result = await service.ConvertAsync(source, target, _progress, ct).ConfigureAwait(false);
 
         if (!result.Ok)
         {
             return result.Message;
         }
 
-        return result.Message
-               + "\n输出文件：" + result.OutputPath
-               + "\n如果需要，可以再用 read_file 读它、用 write_docx 重排结构（比如把拆碎的段落合并）。";
+        return JsonSerializer.Serialize(new { ok = true, message = result.Message, artifacts = new[] { result.OutputPath } });
     }
 
     private async Task<string> RunPythonAsync(string code, CancellationToken ct)
@@ -698,33 +709,6 @@ public sealed class AiFileTools
         if (string.IsNullOrWhiteSpace(code))
         {
             return "code 不能为空。";
-        }
-
-        // ① 先试内置的（课件引擎里那份嵌入式 Python，能跑标准库 + python-docx）
-        if (ToolInstaller.FindPython() is null)
-        {
-            var engine = AppServices.Exam2Ppt;
-            var ready = await engine.EnsureEngineAsync(null, ct).ConfigureAwait(false);
-
-            if (!ready)
-            {
-                return "当前电脑没有可用的 Python 运行环境，且内置运行时准备失败："
-                       + (engine.LastEngineError ?? "未知原因")
-                       + "\n请改用不依赖 Python 的方式完成任务（比如直接用写文件工具生成结果）。";
-            }
-        }
-
-        // ② 连内置的都没有 → 自动装一份完整 Python（带 pip），一次投入永久可用
-        if (ToolInstaller.FindPython() is null)
-        {
-            var install = await PythonBootstrap.EnsureAsync(null, ct).ConfigureAwait(false);
-
-            if (!install.Ok)
-            {
-                return "运行 Python 失败：本机没有 Python 环境，自动安装也没成功。\n"
-                       + install.Message
-                       + "\n请改用不依赖 Python 的方式完成任务。";
-            }
         }
 
         // 带删除语义的脚本：先把代码给用户看，确认了再跑
@@ -745,7 +729,10 @@ public sealed class AiFileTools
             }
         }
 
-        return await CreateInstaller().RunPythonAsync(code, ct).ConfigureAwait(false);
+        var workspace = ResolvePath("", true);
+        var result = await new AgentPythonRunner(workspace, _pythonEnvironment, _progress, PrepareMissingPackagesAsync).RunAsync(code, ct).ConfigureAwait(false);
+        return JsonSerializer.Serialize(new { ok = result.Ok, exit_code = result.ExitCode, stdout = result.Output,
+            error = result.Error, missing_modules = result.MissingModules, artifacts = result.Artifacts });
     }
 
     /// <summary>执行 Node 脚本。</summary>
@@ -774,7 +761,7 @@ public sealed class AiFileTools
             ? AiSettings.DefaultWorkspace
             : _settings.WorkspaceDirectory;
 
-        return new ToolInstaller(workspace);
+        return new ToolInstaller(workspace, _pythonEnvironment, _progress);
     }
 
     /// <summary>HTML → 纯文本（去掉脚本样式与标签，保留段落换行）。</summary>
@@ -851,9 +838,10 @@ public sealed class AiFileTools
         try
         {
             var engine = AppServices.Exam2Ppt;
-            var ok = await engine.EnsureEngineAsync(null, ct).ConfigureAwait(false);
+            var ok = await engine.EnsureEngineAsync(_progress, ct).ConfigureAwait(false);
             return ok ? engine.EngineRoot : string.Empty;
         }
+        catch (OperationCanceledException) { throw; }
         catch
         {
             return string.Empty;
@@ -921,6 +909,12 @@ public sealed class AiFileTools
                 $"路径越界：{full} 不在工作区 {root} 内。如需访问其他位置，请在 AI 办公页把权限切换为「全盘」。");
         }
 
+        for (var current = full; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        {
+            if ((File.Exists(current) || Directory.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("工作区模式不允许通过目录链接访问其他位置。");
+            if (current.Equals(root, StringComparison.OrdinalIgnoreCase)) break;
+        }
         return full;
     }
 }

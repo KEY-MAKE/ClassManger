@@ -1,0 +1,12 @@
+<UserControl x:Class="ClassManager.App.Controls.AiMark"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ClassManager.App.Controls" IsHitTestVisible="False" Focusable="False"
+ AutomationProperties.Name="AI 办公标识">
+ <Viewbox Stretch="Uniform">
+  <!-- 四枚相扣的书页环，中心留白；使用单色矢量适配明暗主题。 -->
+  <Canvas Width="32" Height="32">
+   <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=UserControl}}"
+    Data="{x:Static local:AiMark.MarkGeometry}" />
+  </Canvas>
+ </Viewbox>
+</UserControl>

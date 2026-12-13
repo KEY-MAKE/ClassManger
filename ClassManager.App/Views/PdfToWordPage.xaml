@@ -1,212 +1,126 @@
-<Page x:Class="ClassManager.App.Views.PdfToWordPage"
-      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-      Title="PDF 转 Word"
-      AllowDrop="True"
-      DragOver="OnDragOver"
-      Drop="OnDrop">
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:controls="clr-namespace:ClassManager.App.Controls" x:Class="ClassManager.App.Views.PdfToWordPage" Title="PDF 转 Word" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Background="{DynamicResource ClassicCanvasBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontFamily="{StaticResource AppFontFamily}" TextElement.FontWeight="Normal">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ClassManager.App;component/Themes/ClassicPage.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
     <Grid x:Name="Root" Margin="16">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="380" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="380"/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-
         <!-- 左栏：参数 -->
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0">
-            <StackPanel>
-                <!-- ① 选择文件 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="① 选择 PDF" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0"
-                                        Text="{Binding PdfPath, Mode=OneWay}"
-                                        PlaceholderText="选择 PDF 文件（也可以直接拖进来）"
-                                        IsReadOnly="True"
-                                        ToolTip="{Binding PdfPath}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowsePdfCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="转换是纯离线的：文件不会上传到任何服务器，试卷内容不外泄。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-
-                        <TextBlock Text="扫描件（只有图片、没有文字层）会自动改用 OCR 识别，转出来的仍是可编辑文字；每页约 5~10 秒。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ② 输出位置 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="② 输出位置" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0"
-                                        Text="{Binding OutputDirectory, Mode=OneWay}"
-                                        PlaceholderText="输出到哪个文件夹"
-                                        IsReadOnly="True"
-                                        ToolTip="{Binding OutputDirectory}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseOutputCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="文件名沿用 PDF 的原名，扩展名换成 .docx。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ③ 高质量解析（可选） -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="③ 高质量解析（可选）" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <TextBlock Text="{Binding MineruStatusText}"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" />
-
-                        <!-- 两个控件都常驻，靠 IsEnabled 区分可用态：
+        <Grid Grid.Column="0" Margin="0,0,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0">
+                <StackPanel>
+                    <!-- ① 选择文件 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="① 选择 PDF" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding PdfPath, Mode=OneWay}" PlaceholderText="选择 PDF 文件（也可以直接拖进来）" IsReadOnly="True" ToolTip="{Binding PdfPath}" controls:FilePathMenu.Path="{Binding PdfPath}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowsePdfCommand}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding ProcessingDescription}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                            <TextBlock Text="扫描件（只有图片、没有文字层）会自动改用 OCR 识别，转出来的仍是可编辑文字；每页约 5~10 秒。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <ui:Button xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Content="打开所选 PDF" Command="{Binding OpenPdfCommand}" Appearance="Transparent" HorizontalAlignment="Left" FontSize="12" Padding="8,4"/>
+                        </StackPanel>
+                    </Border>
+                    <!-- ② 输出位置 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="② 输出位置" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding OutputDirectory, Mode=OneWay}" PlaceholderText="输出到哪个文件夹" IsReadOnly="True" ToolTip="{Binding OutputDirectory}" controls:FilePathMenu.Path="{Binding OutputDirectory}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}"/>
+                            </Grid>
+                            <TextBlock Text="文件名沿用 PDF 的原名，扩展名换成 .docx。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <!-- ③ 高质量解析（可选） -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="③ 高质量解析（可选）" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <TextBlock Text="{Binding MineruStatusText}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            <!-- 两个控件都常驻，靠 IsEnabled 区分可用态：
                              之前用 Visibility + ConverterParameter=Invert 控制，实测那套组合
                              在某些主题资源里不生效，整块会「消失」。常驻最稳。 -->
-                        <ui:Button Content="预下载高质量模式（约 0.8GB）"
-                                   Margin="0,10,0,0"
-                                   HorizontalAlignment="Stretch"
-                                   Command="{Binding DownloadMineruCommand}"
-                                   IsEnabled="{Binding CanDownloadMineru}" />
-
-                        <CheckBox Content="使用高质量解析（表格 / 公式更准，CPU 上每页几秒）"
-                                  Margin="0,8,0,0"
-                                  IsChecked="{Binding UseHighQuality}"
-                                  IsEnabled="{Binding CanUseHighQuality}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ④ 操作 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="④ 开始转换" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <CheckBox Content="强制 OCR（整份重新识别文字，慢但全部可编辑）"
-                                  IsChecked="{Binding ForceOcr}"
-                                  Margin="0,0,0,6"
-                                  ToolTip="用于「大部分页有文字、少数页是扫描图」的混合型 PDF。勾选后每一页都会走 OCR，有文字的页精度会略降。" />
-
-                        <CheckBox Content="转换后用 AI 整理段落结构"
-                                  IsChecked="{Binding UseAiCleanup}"
-                                  Margin="0,0,0,4" />
-
-                        <TextBlock Text="勾选后，除了转出 docx，还会让 AI 按《试卷格式规范》重新分段，另存为「原名_AI整理.docx」（原稿保留）。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,10" />
-
-                        <ui:Button Content="开始转换"
-                                   Appearance="Primary"
-                                   HorizontalAlignment="Stretch"
-                                   IsEnabled="{Binding CanStart}"
-                                   Command="{Binding ConvertCommand}" />
-
-                        <!-- 转换中可以随时中止：首次转换要先装转换引擎/Python，
-                             没网时会在后台一直重试，没有这个按钮用户就关不掉 -->
-                        <ui:Button Content="停止"
-                                   HorizontalAlignment="Stretch"
-                                   Margin="0,8,0,0"
-                                   IsEnabled="{Binding CanStop}"
-                                   Command="{Binding StopCommand}"
-                                   ToolTip="中止当前转换（正在进行中的下载/识别也会一起停下）" />
-
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ui:Button Content="打开结果"
-                                       IsEnabled="{Binding HasResult}"
-                                       Command="{Binding OpenResultCommand}"
-                                       Margin="0,0,8,0" />
-                            <ui:Button Content="打开输出目录"
-                                       Command="{Binding OpenOutputFolderCommand}" />
+                            <ui:Button Content="预下载高质量模式（约 0.8GB）" Margin="0,10,0,0" HorizontalAlignment="Stretch" Command="{Binding DownloadMineruCommand}" IsEnabled="{Binding CanDownloadMineru}"/>
+                            <CheckBox Margin="0,8,0,0" IsChecked="{Binding UseHighQuality}" IsEnabled="{Binding CanUseHighQuality}">
+                                <TextBlock Text="使用高质量解析（表格 / 公式更准，CPU 上每页几秒）" TextWrapping="Wrap" MaxWidth="280"/>
+                            </CheckBox>
                         </StackPanel>
-
-                        <TextBlock Text="首次转换会先安装转换引擎（约 50MB，1–3 分钟），之后就快了。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-
-        <!-- 右栏：状态 + 日志 -->
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <Border Grid.Row="0" Style="{StaticResource StatCard}" Margin="0,0,0,12">
+                    </Border>
+                    <!-- ④ 操作 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="④ 开始转换" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <CheckBox IsChecked="{Binding ForceOcr}" Margin="0,0,0,6" ToolTip="用于「大部分页有文字、少数页是扫描图」的混合型 PDF。勾选后每一页都会走 OCR，有文字的页精度会略降。">
+                                <TextBlock Text="强制 OCR（整份重新识别文字，慢但全部可编辑）" TextWrapping="Wrap" MaxWidth="280"/>
+                            </CheckBox>
+                            <CheckBox Content="转换后用 AI 整理段落结构" IsChecked="{Binding UseAiCleanup}" Margin="0,0,0,4"/>
+                            <TextBlock Text="勾选后，除了转出 docx，还会让 AI 按《试卷格式规范》重新分段，另存为「原名_AI整理.docx」（原稿保留）。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <!-- 转换中可以随时中止：首次转换要先装转换引擎/Python，
+                             没网时会在后台一直重试，没有这个按钮用户就关不掉 -->
+                            <TextBlock Text="首次转换会先安装转换引擎（约 50MB，1–3 分钟），之后就快了。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Style="{StaticResource ControlPanel}" Grid.Row="1" Margin="0,8,0,0">
                 <StackPanel>
-                    <TextBlock Text="状态" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                    <TextBlock Text="{Binding StatusText}"
-                               Style="{StaticResource BodyTextStyle}"
-                               TextWrapping="Wrap" />
-
-                    <TextBlock Text="{Binding OutputFileText}"
-                               Style="{StaticResource CaptionTextStyle}"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,6,0,0"
-                               Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <ui:Button Content="开始转换" Appearance="Primary" HorizontalAlignment="Stretch" IsEnabled="{Binding CanStart}" Command="{Binding ConvertCommand}"/>
+                    <ui:Button Content="停止" HorizontalAlignment="Stretch" Margin="0,8,0,0" IsEnabled="{Binding CanStop}" Command="{Binding StopCommand}" ToolTip="中止当前转换（正在进行中的下载/识别也会一起停下）"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <ui:Button Content="打开结果" IsEnabled="{Binding HasResult}" Command="{Binding OpenResultCommand}" Margin="0,0,6,6"/>
+                        <ui:Button Content="打开输出目录" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
-
+        </Grid>
+        <!-- 右栏：状态 + 日志 -->
+        <Grid Grid.Column="1" MinWidth="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border Grid.Row="0" Style="{StaticResource StatCard}" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="状态" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBlock Text="{Binding StatusText}" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding OutputFileText}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                    <TextBlock Text="{Binding CompletedFileName}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibilityConverter}}" ToolTip="{Binding OutputFileText}" TextTrimming="CharacterEllipsis" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,0" IsVisibleChanged="OnCompletedVisibleChanged"/>
+                </StackPanel>
+            </Border>
             <Border Grid.Row="1" Style="{StaticResource StatCard}" Padding="0">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Text="过程日志"
-                               Style="{StaticResource SectionHeaderTextStyle}"
-                               Margin="14,12,14,8" />
-
-                    <ListBox Grid.Row="1"
-                             ItemsSource="{Binding Logs}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             Margin="6,0,6,8">
+                    <TextBlock Grid.Row="0" Text="过程日志" Style="{StaticResource SectionHeaderTextStyle}" Margin="14,12,14,8"/>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="6,0,6,8">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <TextBlock Text="{Binding}"
-                                           Style="{StaticResource CaptionTextStyle}"
-                                           TextWrapping="Wrap"
-                                           Margin="6,2" />
+                                <TextBlock Text="{Binding}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="6,2"/>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                    <ui:Button xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Content="复制日志" Command="{Binding CopyLogCommand}" Appearance="Transparent" Grid.Row="0" HorizontalAlignment="Right" Margin="0,4,8,4" FontSize="12" Padding="8,4"/>
                 </Grid>
             </Border>
         </Grid>

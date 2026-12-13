@@ -23,10 +23,14 @@ namespace ClassManager.App.Services;
 public sealed class ToolInstaller
 {
     private readonly string _workspace;
+    private readonly IAgentPythonEnvironment _pythonEnvironment;
+    private readonly IProgress<string>? _progress;
 
-    public ToolInstaller(string workspace)
+    public ToolInstaller(string workspace, IAgentPythonEnvironment? pythonEnvironment = null, IProgress<string>? progress = null)
     {
         _workspace = workspace;
+        _pythonEnvironment = pythonEnvironment ?? new AgentPythonEnvironment();
+        _progress = progress;
     }
 
     /// <summary>工具安装目录（工作区内）。</summary>
@@ -69,23 +73,10 @@ public sealed class ToolInstaller
         foreach (var candidate in new[] { "python.exe", "python3.exe" })
         {
             var path = FindOnPath(candidate);
-            if (path is not null)
+            if (path is not null && !path.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase))
             {
                 return path;
             }
-        }
-
-        // 3) Microsoft Store 版（WindowsApps 里是转发器，也能用）
-        var storePython = Path.Combine(localAppData, "Microsoft", "WindowsApps", "python.exe");
-        if (File.Exists(storePython))
-        {
-            return storePython;
-        }
-
-        var launcher = Path.Combine(localAppData, "Programs", "Python", "Launcher", "py.exe");
-        if (File.Exists(launcher))
-        {
-            return launcher;
         }
 
         // 4) 兜底：内置嵌入版
@@ -339,136 +330,19 @@ public sealed class ToolInstaller
     /// <summary>安装 Python 包到工作区（pip install --target，不污染系统）。</summary>
     public async Task<string> InstallPythonPackageAsync(string package, CancellationToken ct)
     {
-        if (!IsValidPackageName(package))
+        if (!Regex.IsMatch(package, @"^[A-Za-z0-9][A-Za-z0-9._-]*$"))
         {
             return $"包名不合法：{package}（只允许字母、数字、点、下划线、连字符）";
         }
 
-        var python = FindPython();
-        if (python is null)
-        {
-            return "系统里找不到 Python，无法安装 Python 包。";
-        }
-
-        // 内置的嵌入式 Python 是裁剪版（没有 pip / ensurepip），装不了第三方包。
-        // 放在包名校验之后判断 —— 非法包名要优先被拦下来。
-        //
-        // 这时不再一拒了之：自动装一份完整 Python（带 pip），装完继续装包。
-        // 装到 %LocalAppData%\Programs\Python，用户级，不需要管理员。
-        if (string.Equals(python, FindBundledPython(), StringComparison.OrdinalIgnoreCase))
-        {
-            var install = await PythonBootstrap.EnsureAsync(null, ct).ConfigureAwait(false);
-
-            if (!install.Ok || install.PythonPath is null)
-            {
-                return "内置 Python 是精简版（不含 pip），尝试自动安装完整版也失败了："
-                       + install.Message
-                       + "\n请改用标准库完成任务，或直接用 write_xlsx / write_docx / write_pptx 这些原生工具。";
-            }
-
-            python = install.PythonPath;
-        }
-
+        var python = await _pythonEnvironment.EnsureAsync(true, _progress, ct).ConfigureAwait(false);
         Directory.CreateDirectory(PythonToolsDirectory);
-
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = python,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-
-        var (code, output, error) = await RunPipInstallAsync(startInfo, package, ct).ConfigureAwait(false);
-
-        if (code != 0)
-        {
-            var detail = string.IsNullOrWhiteSpace(error) ? output : error;
-            if (detail.Length > 500)
-            {
-                detail = detail[..500] + "…";
-            }
-
-            return $"安装 {package} 失败（退出码 {code}）：{detail}";
-        }
-
-        return $"已安装 Python 包 {package} → {PythonToolsDirectory}\n"
-               + $"之后用 run_python 执行脚本时，这个包可以直接 import。";
-    }
-
-    /// <summary>
-    /// 执行 pip install。用户本机常把源指到国内镜像，若镜像被网络策略挡住会报
-    ///「from versions: none」，这时自动回退到 PyPI 官方源重试一次。
-    /// </summary>
-    private async Task<(int Code, string Output, string Error)> RunPipInstallAsync(
-        ProcessStartInfo startInfo,
-        string package,
-        CancellationToken ct)
-    {
-        startInfo.ArgumentList.Add("-m");
-        startInfo.ArgumentList.Add("pip");
-        startInfo.ArgumentList.Add("install");
-        startInfo.ArgumentList.Add("--disable-pip-version-check");
-        startInfo.ArgumentList.Add("--no-input");
-
-        // 直接用国内镜像：官方 PyPI 在国内经常几十 KB/s 甚至超时，
-        // 装个 pypdf 能等好几分钟。清华源实测几秒到十几秒。
-        startInfo.ArgumentList.Add("--index-url");
-        startInfo.ArgumentList.Add(PipMirrorUrl);
-        startInfo.ArgumentList.Add("--trusted-host");
-        startInfo.ArgumentList.Add(PipMirrorHost);
-
-        startInfo.ArgumentList.Add("--target");
-        startInfo.ArgumentList.Add(PythonToolsDirectory);
-        startInfo.ArgumentList.Add(package);
-
-        var result = await RunProcessAsync(startInfo, TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
-
-        if (result.Code == 0)
-        {
-            return result;
-        }
-
-        var looksLikeIndexProblem =
-            result.Error.Contains("from versions: none", StringComparison.OrdinalIgnoreCase)
-            || result.Error.Contains("No matching distribution", StringComparison.OrdinalIgnoreCase)
-            || result.Output.Contains("from versions: none", StringComparison.OrdinalIgnoreCase);
-
-        if (!looksLikeIndexProblem)
-        {
-            return result;
-        }
-
-        // 换个源再来一次
-        var retry = new ProcessStartInfo
-        {
-            FileName = startInfo.FileName,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-
-        retry.ArgumentList.Add("-m");
-        retry.ArgumentList.Add("pip");
-        retry.ArgumentList.Add("install");
-        retry.ArgumentList.Add("--disable-pip-version-check");
-        retry.ArgumentList.Add("--no-input");
-        // 备用源：阿里云。清华抽风时换它，仍然留在国内。
-        retry.ArgumentList.Add("--index-url");
-        retry.ArgumentList.Add(PipFallbackMirrorUrl);
-        retry.ArgumentList.Add("--trusted-host");
-        retry.ArgumentList.Add(PipFallbackMirrorHost);
-        retry.ArgumentList.Add("--target");
-        retry.ArgumentList.Add(PythonToolsDirectory);
-        retry.ArgumentList.Add(package);
-
-        return await RunProcessAsync(retry, TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
+        _progress?.Report($"正在安装扩展库 {package}，会自动切换下载源…");
+        var result = await PackageMirrors.InstallWithFallbackAsync(python,
+            new[] { "--target", PythonToolsDirectory, package }, _progress, ct, TimeSpan.FromMinutes(5)).ConfigureAwait(false);
+        return result.Ok
+            ? $"已安装 Python 包 {package} → {PythonToolsDirectory}\n扩展库已就绪，run_python 可直接 import。"
+            : $"安装 {package} 失败：{result.Detail}\n脚本尚未执行；请检查包名或使用已有工具完成。";
     }
 
     /// <summary>安装 Node 包到工作区。</summary>
@@ -485,11 +359,14 @@ public sealed class ToolInstaller
             return "系统里找不到 npm，无法安装 Node 包。";
         }
 
+        var node = FindNode();
+        var npmCli = Path.Combine(Path.GetDirectoryName(npm)!, "node_modules", "npm", "bin", "npm-cli.js");
+        if (node is null || !File.Exists(npmCli)) return "npm 安装组件不可用，请改用 Python 工具。";
         Directory.CreateDirectory(NodeToolsDirectory);
 
         var startInfo = new ProcessStartInfo
         {
-            FileName = npm,
+            FileName = node,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -498,6 +375,7 @@ public sealed class ToolInstaller
             StandardErrorEncoding = Encoding.UTF8,
         };
 
+        startInfo.ArgumentList.Add(npmCli);
         startInfo.ArgumentList.Add("install");
         startInfo.ArgumentList.Add("--no-audit");
         startInfo.ArgumentList.Add("--no-fund");
@@ -530,63 +408,9 @@ public sealed class ToolInstaller
     /// <summary>在已装好工具的环境里跑一段 Python 脚本。</summary>
     public async Task<string> RunPythonAsync(string code, CancellationToken ct)
     {
-        var python = FindPython();
-        if (python is null)
-        {
-            return "系统里找不到 Python。";
-        }
-
-        var script = Path.Combine(Path.GetTempPath(), $"cm_run_{Guid.NewGuid():N}.py");
-        await File.WriteAllTextAsync(script, code, new UTF8Encoding(false), ct).ConfigureAwait(false);
-
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = python,
-                WorkingDirectory = _workspace,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-
-            startInfo.ArgumentList.Add(script);
-
-            // 让刚装的包可以被 import
-            if (Directory.Exists(PythonToolsDirectory))
-            {
-                startInfo.Environment["PYTHONPATH"] = PythonToolsDirectory;
-            }
-
-            var (exitCode, output, error) = await RunProcessAsync(startInfo, TimeSpan.FromMinutes(3), ct).ConfigureAwait(false);
-
-            var text = $"退出码 {exitCode}\n";
-            if (!string.IsNullOrWhiteSpace(output))
-            {
-                text += "--- 标准输出 ---\n" + Truncate(output, 8000) + "\n";
-            }
-
-            if (!string.IsNullOrWhiteSpace(error))
-            {
-                text += "--- 标准错误 ---\n" + Truncate(error, 4000);
-            }
-
-            return text.Trim();
-        }
-        finally
-        {
-            try
-            {
-                File.Delete(script);
-            }
-            catch
-            {
-                // 忽略
-            }
-        }
+        var result = await new AgentPythonRunner(_workspace, _pythonEnvironment, _progress).RunAsync(code, ct).ConfigureAwait(false);
+        return JsonSerializer.Serialize(new { ok = result.Ok, exit_code = result.ExitCode, stdout = result.Output,
+            error = result.Error, missing_modules = result.MissingModules, artifacts = result.Artifacts });
     }
 
     /// <summary>在已装好工具的环境里跑一段 Node 脚本。</summary>
@@ -619,7 +443,7 @@ public sealed class ToolInstaller
 
             if (Directory.Exists(NodeToolsDirectory))
             {
-                startInfo.Environment["NODE_PATH"] = NodeToolsDirectory;
+                startInfo.Environment["NODE_PATH"] = Path.Combine(NodeToolsDirectory, "node_modules");
             }
 
             var (exitCode, output, error) = await RunProcessAsync(startInfo, TimeSpan.FromMinutes(3), ct).ConfigureAwait(false);
@@ -682,6 +506,7 @@ public sealed class ToolInstaller
                 // 忽略
             }
 
+            ct.ThrowIfCancellationRequested();
             var partial = await SafeRead(outputTask).ConfigureAwait(false);
             return (-2, partial, "超时已终止");
         }

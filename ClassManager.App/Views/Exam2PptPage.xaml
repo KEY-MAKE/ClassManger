@@ -1,236 +1,167 @@
-<Page x:Class="ClassManager.App.Views.Exam2PptPage"
-      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-      Title="讲评课件"
-      AllowDrop="True"
-      DragOver="OnDragOver"
-      Drop="OnDrop">
+<Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:controls="clr-namespace:ClassManager.App.Controls" x:Class="ClassManager.App.Views.Exam2PptPage" Title="讲评课件" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Background="{DynamicResource ClassicCanvasBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontFamily="{StaticResource AppFontFamily}" TextElement.FontWeight="Normal">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ClassManager.App;component/Themes/ClassicPage.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
     <Grid x:Name="Root" Margin="16">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="380" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="380"/>
+            <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
-
         <!-- 左栏：参数 -->
-        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Margin="0,0,16,0">
-            <StackPanel>
-                <!-- ① 选择文件 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="① 选择文件" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <TextBlock Text="试题原卷" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding ExamPath, Mode=OneWay}"
-                                        PlaceholderText="选择试题原卷 .docx" IsReadOnly="True"
-                                        ToolTip="{Binding ExamPath}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseExamCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="答案解析" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding AnswerPath, Mode=OneWay}"
-                                        PlaceholderText="选择答案解析 .docx" IsReadOnly="True"
-                                        ToolTip="{Binding AnswerPath}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseAnswerCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="参考模板（可选）" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding TemplatePath, Mode=OneWay}"
-                                        PlaceholderText="只用来提取背景图，可留空" IsReadOnly="True"
-                                        ToolTip="{Binding TemplatePath}" />
-                            <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseTemplateCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="输出位置" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:TextBox Grid.Column="0" Text="{Binding OutputPath, Mode=OneWay}"
-                                        PlaceholderText="课件输出路径 .pptx" IsReadOnly="True"
-                                        ToolTip="{Binding OutputPath}" />
-                            <ui:Button Grid.Column="1" Content="另存…" Margin="8,0,0,0"
-                                       Command="{Binding BrowseOutputCommand}" />
-                        </Grid>
-
-                        <TextBlock Text="也可以把 Word 文件直接拖进本页"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,10,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ② 输出设置 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="② 输出设置" Style="{StaticResource SectionHeaderTextStyle}" />
-                        <TextBlock Text="默认与试题同目录、文件名后缀为（讲评课件）.pptx"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" />
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       Text="{Binding BackgroundText}"
-                                       Style="{StaticResource CaptionTextStyle}"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding BackgroundText}" />
-                            <ui:Button Grid.Column="1"
-                                       Content="背景设置…"
-                                       Margin="8,0,0,0"
-                                       Command="{Binding ConfigureBackgroundCommand}" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- ③ 生成内容 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <TextBlock Text="③ 生成内容" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                        <TextBlock Text="课件风格" Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
-
-                        <!-- 两个 RadioButton 双向绑同一个 bool 会无限递归（会卡死布局线程），
+        <Grid Grid.Column="0" Margin="0,0,16,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0">
+                <StackPanel>
+                    <!-- ① 选择文件 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="① 选择文件" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <TextBlock Text="试题原卷" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding ExamPath, Mode=OneWay}" PlaceholderText="选择试题原卷 .docx" IsReadOnly="True" ToolTip="{Binding ExamPath}" controls:FilePathMenu.Path="{Binding ExamPath}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowseExamCommand}"/>
+                            </Grid>
+                            <TextBlock Text="答案解析" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding AnswerPath, Mode=OneWay}" PlaceholderText="选择答案解析 .docx" IsReadOnly="True" ToolTip="{Binding AnswerPath}" controls:FilePathMenu.Path="{Binding AnswerPath}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowseAnswerCommand}"/>
+                            </Grid>
+                            <TextBlock Text="参考模板（可选）" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding TemplatePath, Mode=OneWay}" PlaceholderText="只用来提取背景图，可留空" IsReadOnly="True" ToolTip="{Binding TemplatePath}" controls:FilePathMenu.Path="{Binding TemplatePath}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="浏览…" Margin="8,0,0,0" Command="{Binding BrowseTemplateCommand}"/>
+                            </Grid>
+                            <TextBlock Text="输出位置" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,4"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding OutputPath, Mode=OneWay}" PlaceholderText="课件输出路径 .pptx" IsReadOnly="True" ToolTip="{Binding OutputPath}" controls:FilePathMenu.Path="{Binding OutputPath}" MinWidth="0"/>
+                                <ui:Button Grid.Column="1" Content="另存…" Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}"/>
+                            </Grid>
+                            <TextBlock Text="也可以把 Word 文件直接拖进本页" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                            <WrapPanel xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Margin="0,8,0,0">
+                                <ui:Button Content="打开试卷" Command="{Binding OpenExamCommand}" Appearance="Transparent" FontSize="12" Padding="8,4"/>
+                                <ui:Button Content="打开答案" Command="{Binding OpenAnswerCommand}" Appearance="Transparent" FontSize="12" Padding="8,4"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <!-- ② 输出设置 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="② 输出设置" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <TextBlock Text="默认与试题同目录、文件名后缀为（讲评课件）.pptx" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding BackgroundText}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding BackgroundText}"/>
+                                <ui:Button Grid.Column="1" Content="背景设置…" Margin="8,0,0,0" Command="{Binding ConfigureBackgroundCommand}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <!-- ③ 生成内容 -->
+                    <Border Style="{StaticResource ControlPanel}">
+                        <StackPanel>
+                            <TextBlock Text="③ 生成内容" Style="{StaticResource SectionHeaderTextStyle}"/>
+                            <TextBlock Text="课件风格" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6"/>
+                            <!-- 两个 RadioButton 双向绑同一个 bool 会无限递归（会卡死布局线程），
                              单个 CheckBox 又表达不了「二选一」。用 ComboBox：
                              单控件、单项选中，不存在互相回写的循环。 -->
-                        <ComboBox SelectedIndex="{Binding StyleIndex}"
-                                  Margin="0,0,0,4">
-                            <ComboBoxItem Content="文科模板（语文 / 英语 · 深红）" />
-                            <ComboBoxItem Content="理科模板（数学 / 物理 / 化学 · 深蓝）" />
-                        </ComboBox>
-
-                        <TextBlock Text="文科深红、理科深蓝，只在标题栏与强调色上有区别，正文排版一致。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                   TextWrapping="Wrap" />
-
-                        <CheckBox Content="生成前用 AI 按规范整理试卷（推荐）"
-                                  IsChecked="{Binding UseAiNormalize}"
-                                  Margin="0,0,0,4" />
-
-                        <TextBlock Text="自动把题号、选项、答案标记改成引擎认得的写法；只调格式，不改题目内容。"
-                                   Style="{StaticResource CaptionTextStyle}"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,10" />
-
-                        <CheckBox Content="生成阅读材料页" IsChecked="{Binding GenerateMaterial}" Margin="0,0,0,6" />
-                        <CheckBox Content="生成【导语】页" IsChecked="{Binding GenerateGuide}" Margin="0,0,0,6" />
-                        <CheckBox Content="答案面板写【解析】" IsChecked="{Binding WriteAnalysis}" Margin="0,0,0,6" />
-                        <CheckBox Content="题目页显示答案面板" IsChecked="{Binding ShowAnswerPanel}" Margin="0,0,0,6" />
-                        <CheckBox Content="完成后自动打开课件" IsChecked="{Binding OpenAfterDone}" />
-                    </StackPanel>
-                </Border>
-
-                <!-- ④ 操作 -->
-                <Border Style="{StaticResource ControlPanel}">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:Button Grid.Column="0" Content="开始生成" Appearance="Primary"
-                                       HorizontalAlignment="Stretch" IsEnabled="{Binding CanStart}"
-                                       Command="{Binding StartCommand}" />
-                            <ui:Button Grid.Column="1" Content="取消" Margin="8,0,0,0"
-                                       IsEnabled="{Binding CanCancel}"
-                                       Command="{Binding CancelCommand}" />
-                        </Grid>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ui:Button Content="打开输出目录" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,8,0" />
-                            <ui:Button Content="预览解析结构" Command="{Binding PreviewStructureCommand}" Margin="0,0,8,0" />
-                            <ui:Button Content="使用说明" Command="{Binding ShowHelpCommand}" />
+                            <ComboBox SelectedIndex="{Binding StyleIndex}" Margin="0,0,0,4">
+                                <ComboBoxItem Content="文科模板（语文 / 英语 · 深红）"/>
+                                <ComboBoxItem Content="理科模板（数学 / 物理 / 化学 · 深蓝）"/>
+                            </ComboBox>
+                            <TextBlock Text="文科深红、理科深蓝，只在标题栏与强调色上有区别，正文排版一致。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"/>
+                            <CheckBox IsChecked="{Binding UseAiNormalize}" Margin="0,0,0,4">
+                                <TextBlock Text="生成前用 AI 按规范整理试卷（推荐）" TextWrapping="Wrap" MaxWidth="280"/>
+                            </CheckBox>
+                            <TextBlock Text="自动把题号、选项、答案标记改成引擎认得的写法；只调格式，不改题目内容。" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                            <CheckBox Content="生成阅读材料页" IsChecked="{Binding GenerateMaterial}" Margin="0,0,0,6"/>
+                            <CheckBox Content="生成【导语】页" IsChecked="{Binding GenerateGuide}" Margin="0,0,0,6"/>
+                            <CheckBox Content="答案面板写【解析】" IsChecked="{Binding WriteAnalysis}" Margin="0,0,0,6"/>
+                            <CheckBox Content="题目页显示答案面板" IsChecked="{Binding ShowAnswerPanel}" Margin="0,0,0,6"/>
+                            <CheckBox Content="完成后自动打开课件" IsChecked="{Binding OpenAfterDone}"/>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
-
+                    </Border>
+                    <!-- ④ 操作 -->
+                </StackPanel>
+            </ScrollViewer>
+            <Border Style="{StaticResource ControlPanel}" Grid.Row="1" Margin="0,8,0,0">
+                <StackPanel>
+                    <TextBlock Text="{Binding OutputName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputPath}" FontSize="12" Margin="0,0,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ui:Button Grid.Column="0" Content="开始生成" Appearance="Primary" HorizontalAlignment="Stretch" IsEnabled="{Binding CanStart}" Command="{Binding StartCommand}"/>
+                        <ui:Button Grid.Column="1" Content="取消" Margin="8,0,0,0" IsEnabled="{Binding CanCancel}" Command="{Binding CancelCommand}"/>
+                    </Grid>
+                    <WrapPanel Margin="0,10,0,0">
+                        <ui:Button Content="打开输出目录" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,6,6"/>
+                        <ui:Button Content="预览解析结构" Command="{Binding PreviewStructureCommand}" Margin="0,0,6,6"/>
+                        <ui:Button Content="使用说明" Command="{Binding ShowHelpCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
         <!-- 右栏：进度 + 日志 -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="1" MinWidth="0">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-
             <Border Grid.Row="0" Style="{StaticResource StatCard}">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="生成进度" Style="{StaticResource SectionHeaderTextStyle}" />
+                        <TextBlock Grid.Column="0" Text="生成进度" Style="{StaticResource SectionHeaderTextStyle}"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                            <TextBlock Text="{Binding StageText}"
-                                       Style="{StaticResource CaptionTextStyle}"
-                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                       VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0:0}%}"
-                                       Style="{StaticResource CaptionTextStyle}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="8,0,0,0" />
+                            <TextBlock Text="{Binding StageText}" Style="{StaticResource CaptionTextStyle}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0:0}%}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         </StackPanel>
                     </Grid>
-                    <ProgressBar Height="8" Minimum="0" Maximum="100" Margin="0,6,0,0"
-                                 Value="{Binding ProgressPercent, Mode=OneWay}" />
+                    <ProgressBar Height="8" Minimum="0" Maximum="100" Margin="0,6,0,0" Value="{Binding ProgressPercent, Mode=OneWay}"/>
+                    <StackPanel xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Visibility="{Binding HasCompletedResult, Converter={StaticResource BoolToVisibilityConverter}}" IsVisibleChanged="OnCompletedVisibleChanged">
+                        <TextBlock Text="{Binding CompletedOutputPath}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CompletedOutputPath}" FontSize="12" Margin="0,8,0,0"/>
+                        <ui:Button Content="打开生成课件" Command="{Binding OpenCompletedCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
-
             <Border Grid.Row="1" Style="{StaticResource StatCard}" Margin="0,16,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Text="引擎输出" Style="{StaticResource SectionHeaderTextStyle}" />
-
-                    <TextBox Grid.Row="1"
-                             x:Name="LogBox"
-                             Text="{Binding LogText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             AcceptsReturn="True"
-                             TextWrapping="NoWrap"
-                             BorderThickness="0"
-                             Background="Transparent"
-                             FontFamily="Consolas, Microsoft YaHei UI"
-                             FontSize="12"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto" />
+                    <TextBlock Grid.Row="0" Text="引擎输出" Style="{StaticResource SectionHeaderTextStyle}"/>
+                    <TextBox Grid.Row="1" x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" BorderThickness="0" Background="Transparent" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    <ui:Button xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" Content="复制日志" Command="{Binding CopyLogCommand}" Appearance="Transparent" Grid.Row="0" HorizontalAlignment="Right" Margin="0,4,8,4" FontSize="12" Padding="8,4"/>
                 </Grid>
             </Border>
         </Grid>

@@ -4,16 +4,20 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="学生名单"
                  Width="330"
-                 Height="620"
+                 Height="600"
                  MinWidth="280"
                  MinHeight="360"
                  WindowStartupLocation="Manual"
                  Topmost="False"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
-                 WindowCornerPreference="Round">
-    <Grid>
+                 WindowCornerPreference="Round" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/ClassManager.App;component/Themes/ClassicPage.xaml" />
+    </ResourceDictionary.MergedDictionaries></ResourceDictionary></Window.Resources>
+    <Grid Background="{DynamicResource ClassicCanvasBrush}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -28,7 +32,11 @@
                     PlaceholderText="搜索姓名…"
                     TextChanged="OnSearchTextChanged" />
 
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="10,0,10,0">
+        <DockPanel Grid.Row="2" Margin="12,0,12,8">
+            <CheckBox x:Name="UnseatedOnly" Content="只看未排" DockPanel.Dock="Right" Checked="OnFilterChanged" Unchecked="OnFilterChanged" />
+            <TextBlock x:Name="SummaryText" FontSize="13" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="10,0,10,0">
             <ItemsControl x:Name="ChipList">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -41,7 +49,7 @@
                                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8"
-                                Padding="6,8"
+                                Padding="6,9"
                                 Margin="0,0,6,6"
                                 Cursor="Hand"
                                 ToolTip="拖到座位上安排"
@@ -51,7 +59,14 @@
                                 <TextBlock Text="{Binding Name}"
                                            TextWrapping="Wrap"
                                            TextAlignment="Center"
-                                           FontSize="12" />
+                                           FontSize="13" />
+                                <TextBlock FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0">
+                                    <TextBlock.Style><Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="未排" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <Style.Triggers><DataTrigger Binding="{Binding IsSeated}" Value="True"><Setter Property="Text" Value="已排" /><Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" /></DataTrigger></Style.Triggers>
+                                    </Style></TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Text="{Binding Score, StringFormat={}{0:0.#}分}"
                                            TextAlignment="Center"
                                            FontSize="10"
@@ -63,8 +78,8 @@
             </ItemsControl>
         </ScrollViewer>
 
-        <TextBlock Grid.Row="3"
-                   Text="把名字拖到座位上即可安排；右键座位可清空。"
+        <TextBlock Grid.Row="4"
+                   Text="把名字拖到座位上安排；右键清空；Ctrl+Z 撤销。"
                    Style="{StaticResource CaptionTextStyle}"
                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                    TextWrapping="Wrap"

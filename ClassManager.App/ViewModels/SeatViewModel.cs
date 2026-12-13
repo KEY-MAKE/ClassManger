@@ -20,6 +20,12 @@ public sealed partial class SeatViewModel : ObservableObject
     private readonly ISeatingService _seating;
     private readonly IExportService _export;
     private readonly ISettingsService _settings;
+    private readonly SeatUndoHistory _undo = new();
+    private SeatUndoHistory.Snapshot? _baseline;
+    private bool _restoring;
+    public bool CanUndo => _undo.CanUndo;
+    public string UndoHint => CanUndo ? "撤销：" + _undo.LastAction : "暂无可撤销的操作";
+    public string SeatSummary => $"已排 {_seating.Layout.OccupiedSeats} 人 · 未排 {StudentChips.Count(c => !c.IsSeated)} 人";
 
     /// <summary>学生按钮集合。</summary>
     public ObservableCollection<StudentChip> StudentChips { get; } = new();
@@ -43,12 +49,13 @@ public sealed partial class SeatViewModel : ObservableObject
     [ObservableProperty]
     private bool _showHeaders;
 
-    public SeatViewModel(IShell shell)
+    public SeatViewModel(IShell shell) : this(shell, AppServices.Seating, AppServices.Export, AppServices.Settings) { }
+    public SeatViewModel(IShell shell, ISeatingService seating, IExportService export, ISettingsService settings)
     {
         _shell = shell;
-        _seating = AppServices.Seating;
-        _export = AppServices.Export;
-        _settings = AppServices.Settings;
+        _seating = seating;
+        _export = export;
+        _settings = settings;
 
         _rows = _seating.Layout.Rows;
         _cols = _seating.Layout.Cols;
@@ -61,7 +68,7 @@ public sealed partial class SeatViewModel : ObservableObject
     partial void OnShowHeadersChanged(bool value)
     {
         _seating.Layout.ShowHeaders = value;
-        LayoutVersion++;
+        if (!_restoring) AfterLayoutChanged("显示标签设置");
     }
 
     /// <summary>是否有名单数据。</summary>
@@ -79,6 +86,8 @@ public sealed partial class SeatViewModel : ObservableObject
 
     private void LoadFromService()
     {
+        _restoring = true;
+        _undo.Clear();
         StudentChips.Clear();
         foreach (var student in _seating.Students)
         {
@@ -89,6 +98,9 @@ public sealed partial class SeatViewModel : ObservableObject
         Cols = _seating.Layout.Cols;
         ShowHeaders = _seating.Layout.ShowHeaders;
         RefreshChipStates();
+        _restoring = false;
+        _baseline = _undo.Capture(_seating.Layout, "初始状态");
+        RefreshUndoState();
         OnPropertyChanged(nameof(HasData));
     }
 
@@ -476,10 +488,40 @@ public sealed partial class SeatViewModel : ObservableObject
 
     private void AfterLayoutChanged(string status)
     {
+        if (!_restoring && _baseline is not null) _undo.RecordIfChanged(_baseline with { Action = status }, _seating.Layout);
+        _baseline = _undo.Capture(_seating.Layout, status);
+        RefreshUndoState();
         LayoutVersion++;
         HasSeats = _seating.Layout.OccupiedSeats > 0;
         RefreshChipStates();
         _shell.SetStatus(status);
+    }
+
+    private void RefreshUndoState()
+    {
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(UndoHint));
+        UndoCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo()
+    {
+        var action = _undo.Undo(_seating.Layout);
+        if (action is null) return;
+        _restoring = true;
+        Rows = _seating.Layout.Rows; Cols = _seating.Layout.Cols; ShowHeaders = _seating.Layout.ShowHeaders;
+        _restoring = false;
+        _baseline = _undo.Capture(_seating.Layout, "已撤销");
+        AfterLayoutChanged("已撤销：" + action);
+    }
+
+    [RelayCommand]
+    private void ClearSeat(SeatPosition? position)
+    {
+        if (position is not { } pos || _seating.GetStudentAt(pos.Row, pos.Col) is null) return;
+        _seating.ClearSeat(pos.Row, pos.Col);
+        AfterLayoutChanged("清空座位" + DescribeSeat(pos.Row, pos.Col));
     }
 
     private void RefreshChipStates()
@@ -488,6 +530,7 @@ public sealed partial class SeatViewModel : ObservableObject
         {
             chip.IsSeated = _seating.IsSeated(chip.Name);
         }
+        OnPropertyChanged(nameof(SeatSummary));
     }
 
     private void ApplyExportDir(FileDialog dialog)

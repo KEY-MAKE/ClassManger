@@ -78,6 +78,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     private bool _isDownloadingMineru;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompletedFileName))]
     private string _outputFileText = string.Empty;
 
     /// <summary>
@@ -88,6 +89,7 @@ public sealed partial class PdfToWordViewModel : ObservableObject
     /// </para>
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProcessingDescription))]
     private bool _useAiCleanup = true;
 
     /// <summary>

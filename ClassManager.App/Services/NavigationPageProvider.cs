@@ -18,6 +18,9 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
     /// 否则每次导航都会重建 VM，进行中的对话消失、已删除的会话又从磁盘被读回来。
     /// </summary>
     private AiOfficeViewModel? _aiOfficeViewModel;
+    private SeatViewModel? _seatViewModel;
+    private RollCallViewModel? _rollCallViewModel;
+    private Exam2PptViewModel? _exam2PptViewModel;
 
     public void SaveAiDraft() => _aiOfficeViewModel?.SaveDraft();
 
@@ -65,7 +68,7 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
             var page = new RollCallPage();
             if (Shell is not null)
             {
-                page.DataContext = new RollCallViewModel(Shell);
+                page.DataContext = _rollCallViewModel ??= new RollCallViewModel(Shell);
             }
 
             return page;
@@ -76,7 +79,7 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
             var page = new SeatPage();
             if (Shell is not null)
             {
-                page.DataContext = new SeatViewModel(Shell);
+                page.DataContext = _seatViewModel ??= new SeatViewModel(Shell);
             }
 
             return page;
@@ -87,7 +90,7 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
             var page = new Exam2PptPage();
             if (Shell is not null)
             {
-                page.DataContext = new Exam2PptViewModel(Shell);
+                page.DataContext = _exam2PptViewModel ??= new Exam2PptViewModel(Shell);
             }
 
             return page;

@@ -19,11 +19,14 @@ namespace ClassManager.App.ViewModels;
 /// </summary>
 public sealed partial class IdPhotoViewModel : ObservableObject
 {
-    private readonly IIdPhotoService _service = AppServices.IdPhoto;
+    private readonly IIdPhotoService _service;
 
-    public IdPhotoViewModel()
+    public IdPhotoViewModel() : this(AppServices.IdPhoto, AppServices.Settings) { }
+    public IdPhotoViewModel(IIdPhotoService service, ISettingsService settings)
     {
-        var last = AppServices.Settings.Current.LastExportDirectory;
+        _service = service;
+        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResult));
+        var last = settings.Current.LastExportDirectory;
 
         OutputDirectory = !string.IsNullOrWhiteSpace(last) && Directory.Exists(last)
             ? last
@@ -135,8 +138,11 @@ public sealed partial class IdPhotoViewModel : ObservableObject
 
     partial void OnWhiteEnabledChanged(bool value) => RaiseCommandState();
 
-    partial void OnSelectedResultChanged(string? value) =>
+    partial void OnSelectedResultChanged(string? value)
+    {
         OnPropertyChanged(nameof(CanComposeSheet));
+        _ = RefreshResultPreviewAsync();
+    }
 
     partial void OnIsEngineReadyChanged(bool value) => RaiseCommandState();
 
