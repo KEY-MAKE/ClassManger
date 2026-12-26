@@ -125,10 +125,16 @@ public partial class App : Application
         AppServices.PageProvider?.SaveAiDraft();
         AppServices.AiStore?.FlushAsync().GetAwaiter().GetResult();
 
-        // 关闭即清：删掉旧版本可能残留的远程凭据缓存（只删这一个固定路径），
+        // 关闭即清：在线拉到的模型目录与远程凭据只留在内存，退出时一并丢弃；
+        // 同时删掉旧版本可能残留的远程凭据缓存（只删这一个固定路径），
         // 用户自填的 ai-credentials.json 绝不在这里动。
         try
         {
+            if (AppServices.Ai is AiChatService aiChat)
+            {
+                aiChat.ClearOnlineModelsCache();
+            }
+
             AiCredentialVault.PurgeLegacyRemoteCache();
         }
         catch

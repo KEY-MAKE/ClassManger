@@ -208,10 +208,19 @@ public partial class FloatingBallWindow : Window
 
         if (result is null)
         {
-            // 「只点未到」模式下全点完了
-            ShowResultPopup(
-                AppServices.RollCall.IsAllCalled ? "都点过了" : "没有名单",
-                AppServices.RollCall.IsAllCalled ? null : "请先在主界面导入名单");
+            var roll = AppServices.RollCall;
+            if (roll.IsAllCalled)
+            {
+                ShowResultPopup("都点过了", null);
+            }
+            else if (roll.Students.Count == 0)
+            {
+                ShowResultPopup("没有名单", "请先在主界面导入名单");
+            }
+            else
+            {
+                ShowResultPopup("没有可抽的学生", "名单里可参与抽点的学生都已点过或被标记为不参与");
+            }
 
             Collapse();
             return;

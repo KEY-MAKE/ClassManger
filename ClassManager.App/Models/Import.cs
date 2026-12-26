@@ -11,7 +11,8 @@ public sealed record ImportResult(
     bool GeneratedDemoScores,
     string? NameColumnNotice,
     int SkippedHiddenRows = 0,
-    string? FilterNotice = null);
+    string? FilterNotice = null,
+    string? TagColumn = null);
 
 /// <summary>导入过程中的可读异常（UI 直接展示 Message）。</summary>
 public sealed class ImportException : Exception

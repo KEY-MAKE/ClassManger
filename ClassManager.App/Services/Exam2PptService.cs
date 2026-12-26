@@ -148,12 +148,18 @@ public sealed partial class Exam2PptService : IExam2PptService
             StandardErrorEncoding = Encoding.UTF8,
         };
 
+        using var work = new ClassicWorkspace();
+        var inputs = await Task.Run(() => ExamClassicInput.Prepare(options.ExamDocxPath,
+            options.AnswerDocxPath, work.Path, ct), ct).ConfigureAwait(false);
+        // 题图缓存按任务隔离，避免不同试卷使用相同的 rId 时读取错图。
+        startInfo.Environment["TEMP"] = work.Path;
+        startInfo.Environment["TMP"] = work.Path;
         // 逐个参数入列，绝不手工拼引号（中文/空格路径安全）
         startInfo.ArgumentList.Add(mainPy);
         startInfo.ArgumentList.Add("--exam");
-        startInfo.ArgumentList.Add(options.ExamDocxPath);
+        startInfo.ArgumentList.Add(inputs.Exam);
         startInfo.ArgumentList.Add("--answer");
-        startInfo.ArgumentList.Add(options.AnswerDocxPath);
+        startInfo.ArgumentList.Add(inputs.Answer);
         startInfo.ArgumentList.Add("--out");
         startInfo.ArgumentList.Add(outputPath);
 
@@ -338,6 +344,12 @@ public sealed partial class Exam2PptService : IExam2PptService
         }
         catch (OperationCanceledException)
         {
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch (InvalidOperationException) { }
             TryDeletePartial(outputPath);
             TryDeleteDirectoryQuiet(tempAssetsDir);
             return Failure("已取消生成。", log, -1);
@@ -375,6 +387,12 @@ public sealed partial class Exam2PptService : IExam2PptService
             LogLines = Snapshot(log, logLock),
             ExitCode = process.ExitCode,
         };
+    }
+
+    private sealed class ClassicWorkspace : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("cm-classic-").FullName;
+        public void Dispose() => TryDeleteDirectoryQuiet(Path);
     }
 
     private bool IsReady()

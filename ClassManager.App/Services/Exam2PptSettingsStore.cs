@@ -6,6 +6,11 @@ namespace ClassManager.App.Services;
 /// <summary>评讲课件的本地设置。</summary>
 public sealed class Exam2PptSettings
 {
+    public string Subject { get; set; } = "通用";
+    public int LayoutIndex { get; set; }
+    public bool UseAiNormalize { get; set; }
+    public bool UseAiReview { get; set; }
+
     /// <summary>自定义背景图路径；为空表示用引擎自带的默认背景。</summary>
     public string BackgroundImagePath { get; set; } = string.Empty;
 }

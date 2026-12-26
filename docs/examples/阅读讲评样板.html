@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>互动讲评</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#203533;--dim:#5f716e;--green:#126453;--red:#a8472e;--paper:#fdfcf8;--line:#d8e0d9;--active:#e2f1e9;--sz:clamp(22px,1.91vw,46px);--lh:1.68;--left:59%}
+body{margin:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;height:100dvh;background:var(--paper);font:clamp(14px,1.08vw,24px)/1.5 "Microsoft YaHei UI",sans-serif;color:var(--ink)}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{background:transparent;border:1px solid transparent;padding:.41em .71em;cursor:pointer;white-space:nowrap;border-radius:.45em;flex-shrink:0}
+button:not(:disabled):hover,button.active,select:hover{color:var(--green);background:var(--active)}
+button:disabled{opacity:.4;cursor:default}
+button.primary,button.primary:hover,button.on,button.on:hover{background:var(--green);color:white}
+button.box,select,textarea,input{border:1px solid var(--line);background:white}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #60b5ab}
+header,footer,.line,nav,.toolbar,.tools{display:flex;align-items:center;gap:.45em}
+header,footer{padding:.62em 1.45vw;background:white}
+header{border-bottom:1px solid var(--line)}
+#course{font-size:1.13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:5em}
+.brand{color:var(--green);font-weight:700;letter-spacing:.04em;white-space:nowrap;border-right:1px solid var(--line);padding-right:.9em;margin-right:.35em}
+.fill{flex:1}
+.dim,small{color:var(--dim)}
+nav{background:#f1f4ef;padding:.48em 1.45vw;border-bottom:1px solid var(--line);overflow:auto;gap:.35em .75em;flex-wrap:wrap;max-height:24vh;scrollbar-width:thin}
+nav button{font-weight:600}
+nav button.on{background:var(--red)!important}
+main{display:grid;grid-template-columns:minmax(0,var(--left)) 8px minmax(0,1fr);min-height:0}
+#divider{cursor:col-resize;background:linear-gradient(90deg,transparent 3px,var(--line) 3px 4px,transparent 4px);touch-action:none;position:relative}
+#divider:after{position:absolute;content:"";background:#b6c9bf;width:4px;height:2.4em;top:47%;left:2px;border-radius:4px}
+section{display:flex;flex-direction:column;min-width:0;min-height:0}
+section+div+section{background:#fff}
+.toolbar,.tools{padding:.65em 1.45vw;border-bottom:1px solid var(--line);overflow:auto;min-height:3.7em;scrollbar-width:thin}
+.toolbar strong{color:var(--red);white-space:nowrap}
+#tabs button{font-weight:600;border-radius:0;padding:.42em .58em}
+#tabs button.active{background:white;color:var(--green);border-bottom:3px solid var(--green)}
+article{min-height:0;overflow:auto;overflow-wrap:anywhere;scrollbar-color:#c1cec7 transparent;scrollbar-width:thin;flex:1}
+#left,#right{font:var(--sz)/var(--lh) Georgia,"Times New Roman","Microsoft YaHei",sans-serif;padding:1em 2.3vw 2em;position:relative}
+#right{font-size:calc(var(--sz)*.94);padding:.9em 1.85vw 2.4em}
+p{white-space:pre-wrap;margin:0 0 .86em}
+h1,h2,h3{font-family:"Microsoft YaHei",sans-serif;line-height:1.38;margin:.08em 0 .7em}
+h1{font-size:1.21em}h2{font-size:1.13em}h3{font-size:1em}
+#left p{white-space:pre-wrap;scroll-margin-top:12vh}
+#left p.cn{text-indent:2em}
+#left p.latin{text-indent:0}
+.para{margin:0 0 1em;position:relative}
+.para p{margin:0}
+.serial{font:600 .61em "Microsoft YaHei";color:#78908b;margin-right:.5em;user-select:none}
+.trans,.minor,.badge,.tag{font:normal max(14px,.69em)/1.6 "Microsoft YaHei",sans-serif}
+.trans{color:var(--green);display:block;margin-top:.4em;padding-bottom:.2em}
+.translation{font-size:.84em;color:#435d58;padding:.4em .6em;background:#f1f4ed;border-left:3px solid #669589}
+.word{cursor:pointer}
+.word:hover,.word.saved{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.evidence{background:#ffe8a0;box-shadow:0 .09em #e9b934;scroll-margin:18vh 0}
+.highlight{background:#f9dd84}
+.under{border-bottom:3px solid #c54f31}
+.blank{font:bold .86em Georgia;color:var(--red);border:0;border-bottom:2px solid currentColor;border-radius:0;padding:.05em .53em;white-space:normal}
+.blank.current{background:#ffebaf;outline:1px solid #c58e26;border-radius:.25em}
+.blank.solved{background:var(--green);color:#fff;border-radius:.24em}
+.choice{display:flex;width:100%;gap:.6em;text-align:left;white-space:pre-wrap;padding:.44em .6em;margin-bottom:.35em;line-height:1.42;overflow-wrap:anywhere}
+.choice b{color:var(--red)}.choice span{min-width:0}
+.choice.correct{background:var(--active);border-color:#81beaa;color:#145746}
+.choice.selected{border-color:#336994;background:#eef6ff}
+.choice.wrong{background:#fff1e9;border-color:#dc957c}
+#answer{background:#eff7f3;border-left:4px solid var(--green);padding:.7em;margin-top:1em;scroll-margin:1em 0}
+#answer p{margin-bottom:.42em}
+#answer h3{font-size:.86em;margin:.5em 0 .35em;color:var(--green)}
+#answer .tag,.tag{color:var(--green);font-weight:600}
+.badge{color:var(--red);font-weight:600;margin-bottom:.7em}
+#numbers{display:flex;gap:.2em;overflow:auto;scrollbar-width:thin}
+#numbers button{font-weight:650;min-width:2.4em;padding:.25em .55em}
+#numbers .marked{box-shadow:inset 0 -3px #d7a33a}
+#star{color:var(--red)}
+img{max-width:100%;display:block;max-height:75vh;object-fit:contain;margin:.45em auto;cursor:zoom-in}
+footer{border-top:1px solid var(--line)}
+#count{font-weight:600;color:var(--dim);white-space:nowrap}
+dialog{border:1px solid var(--line);border-radius:.9em;padding:1.4em;box-shadow:0 12px 48px #15383224;color:var(--ink);width:min(92vw,930px);max-height:89vh;overflow:auto;overflow-wrap:anywhere;font-size:1.15em}
+dialog::backdrop{background:#10272259}
+dialog .line{flex-wrap:wrap}
+dialog p{line-height:1.7;white-space:pre-wrap}
+#wordCard{width:min(95vw,520px);position:fixed;inset:auto;margin:0;font-size:1.18em}
+#wordCard::backdrop{background:transparent}
+#zoom{width:96vw;max-height:96vh;text-align:center}
+.edit-field{margin-top:1em;display:block}
+.edit-field textarea{margin-top:.35em;min-height:3.5em}
+.scanview{overflow:auto;max-height:calc(92vh - 10em);margin-top:.7em}
+.paper-strip{width:100%;overflow:hidden}
+.paper-strip img{max-width:none;max-height:none;margin:0}
+#left.facsimile{padding:0;background:#fff}
+#film{position:sticky;top:0;padding:.35em .7em;background:#f2f5f1;border-bottom:1px solid var(--line);font:16px "Microsoft YaHei";z-index:2;overflow:auto}
+#zoom img{max-height:none;width:100%;cursor:zoom-out}
+#notice{background:var(--ink);color:white;border-radius:.6em;padding:.75em 1.2em;position:fixed;bottom:5em;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none}
+.block{padding:.8em 0;border-bottom:1px solid var(--line)}
+.block:last-child{border:none}
+.block p{margin-bottom:.45em}
+.details{background:#f4f7f2;padding:.65em .8em;border-radius:.35em;margin:.5em 0}
+details summary{cursor:pointer;color:var(--green);font-weight:600}
+textarea{width:100%;min-height:5em;padding:.65em;resize:vertical;border-radius:.4em}
+nav button,header button,footer button{font-weight:550}
+@media(max-width:1080px){.toolbar,.tools{padding-inline:.6em}header,footer{gap:.18em}header button,footer button{padding:.42em .5em}.brand{display:none}}
+@media(max-aspect-ratio:1/1){body{font-size:14px}main{grid-template-columns:1fr;grid-template-rows:1fr 0 1fr}footer,header{overflow-x:auto}#course,#divider,#lineLabel{display:none}#left,#right{font-size:min(1em + 6px,var(--sz));padding:.6em}.tools,.toolbar{min-height:3.1em;padding-block:.16em}#tabs button{font-size:13px}}
+@media print{body{display:block;height:auto}body>header,body>footer,body>nav,#notice,#wordCard,body:has(dialog[open])>main,dialog button.print-hide{display:none!important}dialog[open]{display:block;position:static;overflow:visible;max-height:none;width:100%;box-shadow:none;border:0;padding:0}dialog::backdrop{display:none}.block{break-inside:avoid}section,article{display:block!important;overflow:visible!important}main{display:block}}
+</style>
+</head>
+<body>
+<header>
+<span class="brand">互动讲评</span><strong id="course"></strong><span class="fill"></span>
+<button id="key" class="primary">全卷答案</button>
+<button id="sentences">长难句</button><button id="words">生词本</button>
+<button id="review">课后检测</button>
+<button id="save" class="box">存批注版</button><button id="full" class="box">全屏</button>
+</header>
+<nav id="groups" aria-label="篇目与题型"></nav>
+<main>
+<section>
+<div class="toolbar">
+<strong id="source">阅读原文</strong><span class="fill"></span>
+<button id="paperMode" hidden>原图阅读</button><button id="scans" hidden>核对原页</button><button id="proofread" title="修改本份互动课堂中的材料、题干和选项">校对</button><button id="speak">朗读</button>
+<button id="translate" hidden>全文翻译</button><button id="pen" class="box">批注</button>
+</div>
+<article id="left" tabindex="0" aria-label="原文"></article>
+</section>
+<div id="divider" title="拖动分栏" role="separator"></div>
+<section>
+<div id="tabs" class="toolbar"></div>
+<div class="tools"><div id="numbers"></div><span class="fill"></span><button id="star" title="标记重点题">☆ 重点</button></div>
+<article id="right" tabindex="0" aria-label="题目与讲解"></article>
+</section>
+</main>
+<footer>
+<button id="smaller" aria-label="缩小字号" class="box">A−</button><button id="larger" aria-label="放大字号" class="box">A+</button>
+<label id="lineLabel">行距 <select id="line"><option>1.4</option><option selected>1.68</option><option>1.9</option><option>2.2</option></select></label>
+<button id="focus">只讲重点</button><button id="fillAll" hidden>回填本篇</button>
+<span class="fill"></span><span id="count" aria-live="polite"></span>
+<button id="prev" class="box">上一题</button><button id="show" class="primary">查看答案</button><button id="next" class="box">下一题</button>
+</footer>
+<dialog id="popup"></dialog><dialog id="wordCard"></dialog><dialog id="zoom"></dialog><div id="notice" hidden></div>
+<script id="annotations" type="application/json">{}</script>
+<script>
+'use strict';
+const paper={"Title":"\u73B0\u4EE3\u6587\u9605\u8BFB\u8BB2\u8BC4","Subject":"\u8BED\u6587","Words":{},"License":"English-Chinese dictionary subset from https://github.com/skywind3000/ECDICT via npm ecdict 0.0.4. Selected common words, shortened definitions.\r\n\r\nMIT License\r\n\r\nCopyright (c) 2025 Linwei\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\nof this software and associated documentation files (the \u0022Software\u0022), to deal\r\nin the Software without restriction, including without limitation the rights\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\ncopies of the Software, and to permit persons to whom the Software is\r\nfurnished to do so, subject to the following conditions:\r\n\r\nThe above copyright notice and this permission notice shall be included in all\r\ncopies or substantial portions of the Software.\r\n\r\nTHE SOFTWARE IS PROVIDED \u0022AS IS\u0022, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\nSOFTWARE.\r\n\r\n\r\n\r\nMIT License\r\r\n\r\r\nCopyright (c) 2022 Yan\r\r\n\r\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\r\nof this software and associated documentation files (the \u0022Software\u0022), to deal\r\r\nin the Software without restriction, including without limitation the rights\r\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\r\ncopies of the Software, and to permit persons to whom the Software is\r\r\nfurnished to do so, subject to the following conditions:\r\r\n\r\r\nThe above copyright notice and this permission notice shall be included in all\r\r\ncopies or substantial portions of the Software.\r\r\n\r\r\nTHE SOFTWARE IS PROVIDED \u0022AS IS\u0022, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\r\nSOFTWARE.\r\r\n","Originals":[],"Groups":[{"Title":"\u6E21\u53E3\u7684\u949F","Kind":"","Section":"","Material":["\u6CB3\u57E0\u5934\u6709\u4E00\u5EA7\u6728\u4EAD\uFF0C\u4EAD\u6881\u4E0A\u6302\u7740\u4E00\u53E3\u7F3A\u4E86\u8FB9\u7684\u94DC\u949F\u3002\u5929\u521A\u8499\u8499\u4EAE\uFF0C\u8001\u5468\u628A\u8239\u6491\u5230\u5CB8\u8FB9\uFF0C\u5148\u6572\u4E24\u4E0B\u949F\u3002\u9694\u7740\u4E00\u6CB3\u767D\u96FE\uFF0C\u5BF9\u5CB8\u4E5F\u54CD\u4E24\u4E0B\u3002\u7B49\u96FE\u6563\u4E86\uFF0C\u4E24\u6761\u8239\u624D\u5404\u81EA\u51FA\u53D1\u3002","\u5C0F\u65F6\u5019\u6211\u8BA4\u5B9A\uFF0C\u90A3\u662F\u4E24\u4F4D\u8239\u5DE5\u5728\u4E92\u9053\u65E9\u5B89\u3002\u76F4\u5230\u6709\u4E00\u56DE\uFF0C\u6211\u8D77\u5F97\u6BD4\u9E21\u8FD8\u65E9\uFF0C\u8EB2\u5728\u4EAD\u5B50\u7684\u6728\u67F1\u540E\u9762\uFF0C\u60F3\u542C\u4E2A\u771F\u5207\u3002","\u90A3\u5929\uFF0C\u8001\u5468\u7167\u65E7\u6572\u4E86\u4E24\u4E0B\u3002\u5BF9\u5CB8\u6CA1\u54CD\u3002\u4ED6\u89E3\u5F00\u7F06\u7EF3\uFF0C\u53C8\u628A\u5B83\u7CFB\u4E0A\uFF0C\u671D\u6CB3\u9762\u671B\u4E86\u4E00\u4F1A\u513F\u3002\u5356\u83DC\u7684\u4EBA\u50AC\u4ED6\u5F00\u8239\uFF0C\u4ED6\u6446\u6446\u624B\uFF0C\u63D0\u8D77\u9A6C\u706F\uFF0C\u6CBF\u7740\u77F3\u9636\u4E00\u7EA7\u4E00\u7EA7\u8D70\u4E0B\u53BB\u3002","\u6C34\u5DF2\u7ECF\u6F2B\u8FC7\u4E86\u6700\u5E95\u4E0B\u7684\u4E09\u7EA7\u53F0\u9636\u3002\u4ED6\u628A\u706F\u6401\u5728\u7B2C\u56DB\u7EA7\uFF0C\u8F6C\u8EAB\u56DE\u6765\uFF0C\u8FDE\u6572\u4E86\u4E09\u4E0B\u3002\u8FD9\u4E00\u6B21\uFF0C\u5BF9\u5CB8\u51E0\u4E4E\u540C\u65F6\u4F20\u6765\u4E09\u58F0\u77ED\u4FC3\u7684\u56DE\u97F3\u3002\u8001\u5468\u628A\u8DF3\u677F\u6536\u4E86\u8D77\u6765\u3002","\u591A\u5E74\u4EE5\u540E\uFF0C\u6CB3\u4E0A\u67B6\u4E86\u6865\u3002\u6709\u4EBA\u95EE\u8001\u5468\uFF0C\u90A3\u53E3\u949F\u8FD8\u7559\u7740\u5E72\u4EC0\u4E48\uFF1F\u8001\u5468\u8BF4\uFF0C\u8FC7\u6CB3\u7684\u4EBA\u53EA\u77A7\u7740\u811A\u5E95\u4E0B\u7684\u8DF3\u677F\uFF0C\u603B\u5F97\u6709\u4EBA\u66FF\u4ED6\u4EEC\u542C\u542C\u5BF9\u5CB8\u3002"],"Notes":null,"Original":null,"Figures":[],"Questions":[{"Number":"1","Stem":"\u8001\u5468\u4E3A\u4EC0\u4E48\u628A\u5DF2\u7ECF\u89E3\u5F00\u7684\u7F06\u7EF3\u53C8\u7CFB\u4E0A\u4E86\uFF1F","Options":["A. \u4ED6\u60F3\u7B49\u5356\u83DC\u7684\u4EBA\u90FD\u5230\u9F50\u3002","B. \u4ED6\u6CA1\u6709\u542C\u5230\u5BF9\u5CB8\u7684\u56DE\u97F3\u3002","C. \u4ED6\u53D1\u73B0\u9A6C\u706F\u843D\u5728\u53F0\u9636\u4E0A\u3002","D. \u4ED6\u8981\u7B49\u6CB3\u4E0A\u7684\u96FE\u5B8C\u5168\u6563\u53BB\u3002"],"Answer":"B","Analysis":"\u201C\u5BF9\u5CB8\u6CA1\u54CD\u201D\u7D27\u63A5\u7740\u5199\u8001\u5468\u91CD\u65B0\u7CFB\u7EF3\u3002\u968F\u540E\u4ED6\u63D0\u706F\u5BDF\u770B\u6C34\u4F4D\uFF0C\u8BF4\u660E\u4ED6\u62C5\u5FC3\u6E21\u6CB3\u7684\u5B89\u5168\u3002","Guide":"","Images":[],"AnswerImages":[]},{"Number":"2","Stem":"\u6587\u7AE0\u672B\u5C3E\u5199\u201C\u603B\u5F97\u6709\u4EBA\u66FF\u4ED6\u4EEC\u542C\u542C\u5BF9\u5CB8\u201D\u3002\u7ED3\u5408\u8001\u5468\u7684\u4E24\u6B21\u6572\u949F\uFF0C\u8C08\u8C08\u4F60\u5BF9\u8FD9\u53E5\u8BDD\u7684\u7406\u89E3\u3002","Options":[],"Answer":"\u8001\u5468\u542C\u7684\u662F\u5BF9\u5CB8\u7684\u4FE1\u53F7\uFF0C\u60E6\u8BB0\u7684\u662F\u4E58\u5BA2\u7684\u5B89\u5371\u3002","Analysis":"\u7B2C\u4E00\u6B21\u6CA1\u6709\u56DE\u97F3\uFF0C\u4ED6\u505C\u8239\u67E5\u6C34\u4F4D\u3002\u7B2C\u4E8C\u6B21\u6536\u5230\u4E09\u58F0\u56DE\u5E94\uFF0C\u4ED6\u6536\u8D77\u8DF3\u677F\u3002\u4E58\u5BA2\u53EA\u987E\u773C\u524D\u7684\u8DEF\uFF0C\u8239\u5DE5\u8FD8\u8981\u7559\u610F\u4ED6\u4EEC\u770B\u4E0D\u89C1\u7684\u5371\u9669\u3002","Guide":"","Images":[],"AnswerImages":[]}]},{"Title":"\u79CD\u5B50\u7684\u65C5\u884C","Kind":"","Section":"","Material":["\u4E00\u573A\u96E8\u540E\uFF0C\u9662\u5B50\u91CC\u90A3\u682A\u51E4\u4ED9\u82B1\u7684\u679C\u5B9E\u9F13\u4E86\u8D77\u6765\u3002\u6307\u5C16\u521A\u78B0\u5230\u5B83\uFF0C\u4E94\u7247\u679C\u76AE\u5C31\u731B\u5730\u5411\u5185\u5377\u66F2\uFF0C\u51E0\u9897\u8910\u8272\u7684\u5C0F\u79CD\u5B50\u5F39\u4E86\u51FA\u53BB\uFF0C\u6709\u4E00\u9897\u7ADF\u843D\u5728\u4E24\u7C73\u5916\u7684\u7A97\u53F0\u4E0A\u3002","\u679C\u76AE\u5185\u5916\u4E24\u5C42\u7EC4\u7EC7\u7684\u4F38\u7F29\u7A0B\u5EA6\u4E0D\u540C\u3002\u679C\u5B9E\u6210\u719F\u65F6\uFF0C\u4E24\u5C42\u7EC4\u7EC7\u4E92\u76F8\u7275\u5236\uFF0C\u50A8\u5B58\u4E86\u5F39\u6027\u80FD\u3002\u679C\u76AE\u4E00\u65E6\u6CBF\u7F1D\u7EBF\u88C2\u5F00\uFF0C\u8FD9\u80A1\u80FD\u91CF\u5C31\u4F1A\u5728\u6781\u77ED\u7684\u65F6\u95F4\u91CC\u91CA\u653E\u51FA\u6765\u3002","\u540C\u6837\u662F\u79BB\u5F00\u6BCD\u682A\uFF0C\u84B2\u516C\u82F1\u7684\u79CD\u5B50\u5374\u8981\u7B49\u4E00\u9635\u98CE\u3002\u5B83\u4EEC\u9876\u7740\u4E00\u7C07\u7EC6\u6BDB\uFF0C\u5728\u7A7A\u4E2D\u6162\u6162\u98D8\uFF0C\u98CE\u505C\u4E86\uFF0C\u624D\u843D\u5411\u5730\u9762\u3002"],"Notes":null,"Original":null,"Figures":[],"Questions":[{"Number":"3","Stem":"\u5199\u84B2\u516C\u82F1\u7684\u79CD\u5B50\u5728\u98CE\u4E2D\u98D8\u843D\uFF0C\u5BF9\u8BF4\u660E\u51E4\u4ED9\u82B1\u79CD\u5B50\u7684\u4F20\u64AD\u6709\u4EC0\u4E48\u4F5C\u7528\uFF1F","Options":[],"Answer":"\u7528\u4E24\u79CD\u4F20\u64AD\u65B9\u5F0F\u4F5C\u6BD4\u8F83\uFF0C\u7A81\u51FA\u51E4\u4ED9\u82B1\u9760\u679C\u76AE\u81EA\u8EAB\u7684\u5F39\u529B\u4F20\u64AD\u79CD\u5B50\u3002","Analysis":"\u84B2\u516C\u82F1\u9700\u8981\u501F\u52A9\u98CE\u529B\uFF0C\u51E4\u4ED9\u82B1\u5219\u5229\u7528\u679C\u76AE\u50A8\u5B58\u7684\u5F39\u6027\u80FD\u3002\u6BD4\u8F83\u65F6\u8981\u8BF4\u6E05\u4E24\u79CD\u529B\u91CF\u5206\u522B\u6765\u81EA\u54EA\u91CC\u3002","Guide":"","Images":[],"AnswerImages":[]}]}],"Media":{}};
+const el=id=>document.getElementById(id);
+const left=el('left'),right=el('right'),popup=el('popup'),card=el('wordCard');
+const questions=paper.Groups.flatMap((group,gi)=>group.Questions.map(q=>({group,q,gi})));
+let readingPosition=0,index=0,tab=0,open=false,focusOnly=false,groupIndex=-1,allTranslations=false,readKey='',timer;
+const state=Object.assign({stars:[],words:[],sentences:[],notes:{},edits:{},marks:[],choices:{},blanks:{}},JSON.parse(el('annotations').textContent));
+const storageId='lesson-v3:'+location.pathname+':'+hash(JSON.stringify(questions.map(x=>[x.q.Number,x.q.Stem,x.q.Options,x.q.Answer]))+paper.Groups.map(g=>g.Material.join('')).join('')+el('annotations').textContent);
+function hash(s){let h=0;for(let c of s)h=((h<<5)-h+c.codePointAt(0))|0;return h}
+try{const cached=localStorage.getItem(storageId);if(cached)Object.assign(state,JSON.parse(cached))}catch{}
+function annotations(){const {choices,blanks,...notes}=state;return JSON.stringify(notes)}
+function save(){try{localStorage.setItem(storageId,annotations())}catch{notify('当前浏览器不允许自动保存，请点“存批注版”。')}}
+function notify(msg){clearTimeout(timer);el('notice').textContent=msg;el('notice').hidden=false;timer=setTimeout(()=>el('notice').hidden=true,2800)}
+function node(parent,name,text='',cls=''){const n=document.createElement(name);if(cls)n.className=cls;if(text)n.textContent=text;parent.append(n);return n}
+function button(parent,label,fn,cls=''){let b=node(parent,'button',label,cls);b.onclick=fn;return b}
+function groupTitle(g){return g.Section?g.Section+' · '+g.Title:g.Title}
+function current(){return questions[index]}
+function modal(title,d=popup){
+ d.replaceChildren();let head=node(d,'div','','line');node(head,'h2',title,'fill');
+ button(head,'关闭',()=>d.close(),'box print-hide');
+ if(!d.open)d.showModal();d.scrollTop=0;return d
+}
+for(let d of [card,popup,el('zoom')])d.addEventListener('click',e=>{
+ if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}
+});
+function image(parent,id){
+ const img=node(parent,'img');img.src=paper.Media[id];img.alt='试卷插图';
+ img.onclick=()=>{const zoom=modal('试卷插图',el('zoom'));const large=img.cloneNode();zoom.append(large);large.onclick=()=>zoom.close()};
+}
+function stars(){return questions.map((_,i)=>i).filter(i=>!focusOnly||state.stars.includes(i))}
+// 收起上节课答案和学生的临时选择，保留老师的课堂批注。
+state.choices={};state.blanks={};
+// 只在教师明确保存后覆盖本地显示，答案、题号与选项字母不可编辑。
+const pristine=new Map();
+function fieldsFor(i){
+ const {group:g,q,gi}=questions[i];
+ return [
+  ['q'+i,'第 '+q.Number+' 题题干',q,'Stem'],
+  ...q.Options.map((_,j)=>['o'+i+':'+j,'选项 '+String.fromCharCode(65+j),q.Options,j]),
+  ...g.Material.map((_,j)=>['g'+gi+':'+j,'共用材料 · 第 '+(j+1)+' 段',g.Material,j])
+ ]
+}
+function validEdit(name,before,after){
+ if(typeof after!=='string'||(!after.trim()&&before.trim()))return false;
+ if(name[0]==='o'&&before.match(/^[A-H][.．、]/)?.[0]!==after.match(/^[A-H][.．、]/)?.[0])return false;
+ return (before.match(/___\d+___/g)||[]).join() === (after.match(/___\d+___/g)||[]).join()
+}
+for(let i=0;i<questions.length;i++){
+ for(const [name,,obj,key] of fieldsFor(i)){
+  if(pristine.has(name))continue;
+  pristine.set(name,obj[key]);
+  if(validEdit(name,obj[key],state.edits[name]))obj[key]=state.edits[name]
+ }
+}
+el('proofread').onclick=()=>{
+ const d=modal('校对文字');
+ node(d,'p','只修改这份互动课堂。选项字母和空格编号须保留。要同步到 PPT，请在备课资料的 Word 中修正后重新生成。','details minor');
+ const inputs=[];
+ const actions=node(d,'div','','line');
+ const error=node(d,'p','','minor');error.style.color='var(--red)';
+ const commit=()=>{
+  for(const [name,label,obj,key,t] of inputs){
+   if(!validEdit(name,pristine.get(name),t.value.trim())){
+    error.textContent=label+' 的内容为空或编号有变，请检查。';t.focus();d.scrollTop=0;return
+   }
+  }
+  for(const [name,,obj,key,t] of inputs){
+   const value=t.value.trim();
+   if(value!==obj[key]){
+    const anchor=name==='q'+index?['q'+index+':0','stem'+index]:[name];
+    state.marks=state.marks.filter(m=>!anchor.includes(m.anchor));
+    obj[key]=value;
+    if(value===pristine.get(name))delete state.edits[name];else state.edits[name]=value
+   }
+  }
+  selection=null;save();d.close();render(true);notify('已校对。换电脑请用“存批注版”。')
+ };
+ button(actions,'保存校对',commit,'primary');
+ button(actions,'恢复本题与本篇原文',()=>{for(const [name,,,,t] of inputs)t.value=pristine.get(name)},'box');
+ if(paper.Originals?.length)button(actions,'核对原页',()=>el('scans').click(),'box');
+ for(const [name,label,obj,key] of fieldsFor(index)){
+  const box=node(d,'label',label,'edit-field');
+  const t=node(box,'textarea');t.value=obj[key];t.rows=Math.min(9,Math.max(2,Math.ceil(t.value.length/60)));
+  inputs.push([name,label,obj,key,t])
+ }
+ button(d,'保存全部校对',commit,'primary')
+};
+function jump(i){
+ selection=null;
+ if(i<0||i>=questions.length)return;
+ if(focusOnly&&!state.stars.includes(i))focusOnly=false;
+ if(current().gi!==questions[i].gi||standalone(current().group))stopSpeech();
+ else if(!facsimile&&open&&!current().group.Kind)left.scrollTop=readingPosition;
+ index=i;tab=0;open=false;render()
+}
+function move(delta){const ids=stars(),at=ids.indexOf(index);if(at>=0&&ids[at+delta]!=null)jump(ids[at+delta])}
+function answerText(q){
+ const a=q.Answer.trim();if(!/^[A-H]$/.test(a))return a;
+ const option=q.Options.find(s=>s[0]===a);return option||a
+}
+function blankText(q){
+ const answer=answerText(q);
+ return answer!==q.Answer?answer.replace(/^[A-H][.．、]\s*/,''):answer
+}
+function blank(n){
+ const i=questions.findIndex(x=>x.gi===current().gi&&x.q.Number===n);
+ if(i<0)return document.createTextNode('___'+n+'___');
+ const q=questions[i].q,solved=state.blanks[i]&&q.Answer;
+ const b=document.createElement('button');b.className='blank'+(solved?' solved':'');
+ if(index===i)b.classList.add('current');
+ b.textContent=solved?n+' '+blankText(q):n;b.dataset.blank=n;
+ b.title='定位题目，再点一次切换答案';
+ b.onclick=()=>{if(index!==i){jump(i);return}if(q.Answer)toggleAnswer();else notify('未提供参考答案')};return b
+}
+function sentencesOf(t){return (t.match(/[^。！？!?.\n]+(?:[。！？!?.]+|$)/g)||[t]).map(x=>x.trim()).filter(Boolean)}
+function rich(area,text,anchor='',quote=''){
+ if(!text)return;
+ let marks=state.marks.filter(m=>m.anchor===anchor&&anchor);
+ let pos=quote?text.toLowerCase().indexOf(quote.toLowerCase()):-1;
+ const ranges=marks.map(m=>({i:m.start,j:m.end,cls:m.cls}));
+ if(pos>=0)ranges.push({i:pos,j:pos+quote.length,cls:'evidence'});
+ let points=new Set([0,text.length]);
+ ranges.forEach(r=>{points.add(r.i);points.add(r.j)});
+ let sorted=[...points].sort((a,b)=>a-b);
+ for(let n=1;n<sorted.length;n++){
+  let at=sorted[n-1],end=sorted[n],part=text.slice(at,end);
+  const cls=ranges.filter(r=>at>=r.i&&end<=r.j).map(r=>r.cls).join(' ');
+  const wrap=cls?node(area,'span','',cls):area;
+  for(const token of part.split(/(___\d{1,3}___|[a-zA-Z]+(?:['’\-][a-zA-Z]+)*)/g)){
+   if(/^___\d+___$/.test(token))wrap.append(blank(token.slice(3,-3)));
+   else if(/^[a-zA-Z]/.test(token)){
+    const w=node(wrap,'span',token,'word'+(state.words.some(a=>a.word===token.toLowerCase())?' saved':''));
+    w.onclick=e=>{if(!getSelection().isCollapsed)return;
+      const sentence=sentencesOf(text).find(s=>s.includes(token))||text;wordCard(token,sentence,e.clientX,e.clientY)}
+   }else wrap.append(document.createTextNode(token))
+  }
+ }
+}
+function wordCard(raw,sentence,x,y){
+ const word=raw.toLowerCase(),g=current().group,entry=Object.hasOwn(paper.Words,word)?paper.Words[word]:null;
+ const note=g.Notes?.Words.find(w=>w.Word.toLowerCase()===word);
+ const d=modal(raw,card);
+ if(entry?.[0])node(d,'p','/'+entry[0]+'/','dim');
+ if(note){node(d,'h3','本文语境');node(d,'p',note.Context,'details')}
+ node(d,'h3','所在句');node(d,'p',sentence);
+ node(d,'h3',entry&&entry[2]!==word?'词典义 · '+entry[2]:'词典义');
+ node(d,'p',entry?.[1]||'本地词库未收录，可以手动补充。');
+ const old=state.words.find(w=>w.word===word);
+ const edit=node(d,'textarea');edit.placeholder='标记本句中的用法或补充释义';edit.value=old?.note||note?.Context||'';
+ const actions=node(d,'div','','line');
+ button(actions,old?'更新生词':'加入生词本',()=>{
+  state.words=state.words.filter(w=>w.word!==word);state.words.push({word,sentence,note:edit.value,at:index});
+  save();d.close();render(true);notify('已保存到生词本')
+ },'primary');
+ button(actions,'收藏整句',()=>{remember(sentence);d.close()},'box');
+ const rect=d.getBoundingClientRect();
+ d.style.left=Math.max(8,Math.min(innerWidth-rect.width-8,x-60))+'px';
+ d.style.top=Math.max(8,Math.min(innerHeight-rect.height-8,y+15))+'px'
+}
+function remember(text){
+ if(!state.sentences.some(s=>s.text===text))state.sentences.push({text,at:index});
+ save();notify('已收藏，可在“长难句”中练习')
+}
+function locate(g,q){
+ const info=g.Notes?.Questions.find(n=>n.Number===q.Number);
+ if(info?.Quote&&g.Material.some(t=>t.toLowerCase().includes(info.Quote.toLowerCase())))return {quote:info.Quote,label:'原文依据'};
+ const cited=(q.Analysis.match(/[“「『"]([^”」』"]{4,})[”」』"]/g)||[]).map(t=>t.slice(1,-1));
+ const exact=cited.find(c=>g.Material.some(t=>t.includes(c)));if(exact)return {quote:exact,label:'解析引用'};
+ if(!q.Answer)return {};
+ const terms=s=>(s.toLowerCase().match(/[a-z]{4,}|[\u4e00-\u9fff]{2,}/g)||[]).filter(t=>!['which','what','does','that','this','from','following','with','them','their','they','have','were','about'].includes(t));
+ const words=[...new Set(terms(answerText(q)+' '+q.Stem+' '+q.Analysis))];
+ let quote='',best=1;
+ for(let s of g.Material.flatMap(sentencesOf)){
+  let score=words.filter(w=>s.toLowerCase().includes(w)).length;
+  if(score>best){quote=s;best=score}
+ }
+ return {quote,label:quote?'关键词匹配，供核对':''}
+}
+
+function standalone(g){return !g.Material.length&&!g.Figures.length}
+let facsimile=false,readPage=0,readRight=false;
+function showStrip(page,rightHalf=false,top=0){
+ const p=paper.Originals[page];if(!p)return;
+ readPage=page;readRight=rightHalf&&!!p.Split;
+ left.replaceChildren();left.classList.add('facsimile');
+ const row=node(left,'div','','line');row.id='film';
+ const prev=button(row,'上一栏',()=>{
+  if(readRight)showStrip(page);else if(page>0)showStrip(page-1,true)
+ },'box');
+ prev.disabled=!readRight&&page===0;
+ const chooser=node(row,'select');
+ paper.Originals.forEach(({Label},i)=>{let o=node(chooser,'option',Label);o.selected=i===page});
+ chooser.onchange=()=>showStrip(chooser.selectedIndex);
+ node(row,'strong',p.Split?(readRight?'右栏':'左栏'):'整页');
+ const next=button(row,'下一栏',()=>{
+  if(p.Split&&!readRight)showStrip(page,true);else showStrip(page+1)
+ },'box');
+ next.disabled=(!p.Split||readRight)&&page===paper.Originals.length-1;
+ if(!p.Split){prev.textContent='上一页';next.textContent='下一页'}
+ const box=node(left,'div','','paper-strip');
+ const pic=node(box,'img');pic.alt=p.Label;pic.onclick=()=>el('scans').click();
+ const fraction=p.Split?(readRight?1-p.Split:p.Split):1;
+ pic.style.width=100/fraction+'%';pic.style.marginLeft=readRight?(-100*p.Split/fraction)+'%':'0';
+ left.scrollTop=0;
+ pic.onload=()=>{if(pic.isConnected&&top>0)left.scrollTop=Math.max(0,pic.clientHeight*top-50)};
+ pic.src=p.Image
+}
+function paintLeft(g,q,proof,keep){
+ el('paperMode').textContent=facsimile?'文字阅读':'原图阅读';
+ if(facsimile){
+  el('source').textContent='扫描原卷';el('translate').hidden=true;
+  if(!keep||!el('film')){
+   const ref=g.Original;
+   showStrip(ref?.Page??readPage,ref?.Right??false,ref?.Top??0)
+  }
+  return
+ }
+ left.classList.remove('facsimile');
+ const y=left.scrollTop;
+ left.replaceChildren();
+ const only=standalone(g);
+ const contents=only?[q.Stem]:g.Material;
+ const title=only?'第 '+q.Number+' 题':groupTitle(g);
+ node(left,'h1',title);
+ const sectionKey=only?'q'+index:'g'+current().gi;
+ el('source').textContent=only?'题目原文':'阅读原文';
+ el('translate').hidden=only||!g.Notes?.Translations?.some(Boolean);
+ el('translate').textContent=allTranslations?'收起翻译':'全文翻译';
+ for(const f of g.Figures.filter(f=>!f.After))image(left,f.Image);
+ contents.forEach((t,i)=>{
+  const block=node(left,'div','','para');
+  const p=node(block,'p','',/[\u4e00-\u9fff]/.test(t)&&!/[A-Za-z]{4}/.test(t)?'cn':'latin');
+  const key=sectionKey+':'+i;
+  if(!only&&contents.length>1)node(p,'span',String(i+1).padStart(2,'0'),'serial');
+  const text=node(p,'span');text.dataset.anchor=key;
+  rich(text,t,key,proof.quote);
+  const tr=g.Notes?.Translations?.[i];
+  if(tr&&!only){
+   const b=button(block,'本段翻译',()=>{v.hidden=!v.hidden;b.textContent=v.hidden?'本段翻译':'收起翻译'},'trans');
+   const v=node(block,'div',tr,'translation');v.hidden=!allTranslations;
+   if(!v.hidden)b.textContent='收起翻译'
+  }
+  for(const f of g.Figures.filter(f=>f.After===i+1))image(left,f.Image);
+ });
+ if(only)q.Images.forEach(id=>image(left,id));
+ left.scrollTop=keep?y:0
+}
+function answerPanel(g,q,proof){
+ const a=node(right,'div');a.id='answer';a.hidden=!open;
+ if(!open)return;
+ const insight=g.Notes?.Questions.find(n=>n.Number===q.Number);
+ node(a,'h3',q.Answer?'参考答案':'参考讲解');
+ if(q.Answer)node(a,'p',answerText(q));
+ if(proof.label)button(a,'定位 · '+proof.label,()=>{if(facsimile){facsimile=false;render(true)}goEvidence()},'minor box');
+ if(q.Analysis){node(a,'h3','试卷解析');node(a,'p',q.Analysis)}
+ for(const [title,value] of [['正确选项理由',insight?.Reason],['干扰项排除',insight?.Elimination],['解题方法',insight?.Tip],['导语',q.Guide]]){
+  if(value){const d=node(a,'details');d.open=title==='正确选项理由';node(d,'summary',title,'minor');node(d,'p',value)}
+ }
+ q.AnswerImages.forEach(id=>image(a,id))
+}
+function goEvidence(){
+ let target=left.querySelector('[data-blank="'+current().q.Number+'"]')||left.querySelector('.evidence');
+ if(target)target.scrollIntoView({block:'center',behavior:'instant'})
+}
+function drawQuestion(g,q,proof){
+ const only=standalone(g);
+ node(right,'div','第 '+q.Number+' 题'+(state.stars.includes(index)?'　★ 重点':''),'badge');
+ if(!only){
+  const text=node(right,'p');text.dataset.anchor='stem'+index;
+  rich(text,q.Stem,text.dataset.anchor);
+  q.Images.forEach(id=>image(right,id))
+ }else if(!q.Options.length)node(right,'p','请结合左侧题干作答。');
+ for(let [n,option] of q.Options.entries()){
+  const code=option.match(/^([A-H])[.．、 ]/)?.[1]||String.fromCharCode(n+65);
+  const picked=state.choices[index]===code,correct=q.Answer.trim()===code;
+  const btn=button(right,'',()=>{
+   if(picked)delete state.choices[index];else state.choices[index]=code;
+   save();render(true)
+  },'choice box'+(open&&correct?' correct':picked?open&&/^[A-H]$/.test(q.Answer)?' wrong':' selected':''));
+  node(btn,'b',code);node(btn,'span',option.replace(/^[A-H][.．、]\s*/,''));
+  btn.setAttribute('aria-pressed',String(picked))
+ }
+ answerPanel(g,q,proof);
+ if(!(q.Answer||q.Analysis||q.Guide||q.AnswerImages.length))node(right,'p','本题未附参考答案。','minor dim');
+ if(state.notes[index])node(right,'p','课堂笔记 · '+state.notes[index],'details minor')
+}
+function drawStructure(g){
+ node(right,'h3','段落导航');
+ if(!g.Material.length)node(right,'p','本题没有共用阅读材料。');
+ g.Material.forEach((text,i)=>{
+  let b=button(right,(i+1)+'　'+text.slice(0,72)+(text.length>72?'…':''),()=>{if(facsimile){facsimile=false;render(true)}left.querySelectorAll('.para')[i]?.scrollIntoView({block:'center'})},'choice box');
+  b.title='定位原文'
+ });
+ if(g.Notes?.Sentences.length){
+  node(right,'h3','长难句');for(let s of g.Notes.Sentences)sentenceBlock(right,s.Text,s)
+ }
+}
+function drawWords(g){
+ node(right,'h3','重点词汇');
+ const words=new Set(g.Notes?.Words.map(x=>x.Word.toLowerCase())||[]);
+ const counts=new Map();
+ for(let w of (g.Material.concat(current().q.Stem).join(' ').toLowerCase().match(/[a-z]{5,}/g)||[]))
+  if(Object.hasOwn(paper.Words,w))counts.set(w,(counts.get(w)||0)+1);
+ for(let [w] of [...counts].sort((a,b)=>b[1]-a[1]||b[0].length-a[0].length).slice(0,14))words.add(w);
+ if(!words.size)node(right,'p','可直接选中左侧文字添加笔记。');
+ for(let w of words){
+  const block=node(right,'div','','block');
+  let s=g.Material.flatMap(sentencesOf).find(t=>t.toLowerCase().includes(w))||current().q.Stem;
+  button(block,w,e=>wordCard(w,s,e.clientX,e.clientY),'box');
+  node(block,'p',g.Notes?.Words.find(a=>a.Word.toLowerCase()===w)?.Context||paper.Words[w]?.[1]||'','minor')
+ }
+}
+function render(keep=false){
+ const {q,group:g,gi}=current(),same=groupIndex===gi;
+ const proof=open?locate(g,q):{};
+ const pos=right.scrollTop;
+ if(!same){allTranslations=false;if(g.Original)readPage=g.Original.Page}
+ if(!same||standalone(g)||keep||open||left.querySelector('.evidence')||g.Kind)paintLeft(g,q,proof,same&&(keep||!standalone(g)));
+ groupIndex=gi;
+ let bar=el('groups');bar.replaceChildren();
+ paper.Groups.forEach((group,i)=>{
+  const start=questions.findIndex(x=>x.gi===i);
+  const b=button(bar,groupTitle(group)||'材料 '+(i+1),()=>jump(start),i===gi?'on':'');
+  b.title='第 '+group.Questions[0].Number+' 题起';
+  if(i===gi&&(bar.scrollWidth>bar.clientWidth||bar.scrollHeight>bar.clientHeight))b.scrollIntoView({block:'nearest',inline:'nearest'})
+ });
+ bar=el('numbers');bar.replaceChildren();
+ questions.forEach((x,i)=>{
+  if(x.gi!==gi)return;
+  let b=button(bar,x.q.Number,()=>jump(i),(index===i?'on ':'')+(state.stars.includes(i)?'marked':''));
+  if(index===i)b.setAttribute('aria-current','true')
+ });
+ bar.querySelector('.on')?.scrollIntoView({inline:'nearest',block:'nearest'});
+ let tabs=el('tabs');tabs.replaceChildren();
+ ['题目讲评','篇章结构','重点词汇','课堂笔记'].forEach((name,i)=>button(tabs,name,()=>{tab=i;render()},tab===i?'active':''));
+ right.replaceChildren();
+ if(tab===0)drawQuestion(g,q,proof);
+ if(tab===1)drawStructure(g);
+ if(tab===2)drawWords(g);
+ if(tab===3){
+  node(right,'h3','第 '+q.Number+' 题');
+  const t=node(right,'textarea');t.placeholder='记录易错点、板书或课堂追问';t.value=state.notes[index]||'';
+  t.oninput=()=>{state.notes[index]=t.value;save()};
+  node(right,'p','自动保存到当前浏览器。换设备前请点“存批注版”。','minor dim')
+ }
+ el('show').hidden=!(q.Answer||q.Analysis||q.Guide||q.AnswerImages.length);
+ el('show').textContent=open?'收起答案':'查看答案';el('show').setAttribute('aria-expanded',String(open));
+ el('star').textContent=state.stars.includes(index)?'★ 重点':'☆ 重点';
+ el('focus').classList.toggle('active',focusOnly);
+ const order=stars(),at=order.indexOf(index);
+ el('count').textContent=(at+1)+' / '+order.length+' 题';
+ el('prev').disabled=at<=0;el('next').disabled=at>=order.length-1;
+ const fill=el('fillAll');fill.hidden=!left.querySelector('.blank')||!g.Questions.some(a=>a.Answer);
+ fill.textContent=questions.every((x,i)=>x.gi!==gi||!x.q.Answer||state.blanks[i])?'清空回填':'回填本篇';
+ right.scrollTop=keep?pos:0;
+ if(!keep&&!open&&g.Kind)goEvidence()
+}
+function toggleAnswer(){
+ const {group:g,q}=current();
+ if(el('show').hidden)return;
+ if(!open)readingPosition=left.scrollTop;
+ tab=0;open=!open;
+ if(g.Kind)state.blanks[index]=open;
+ save();render(true);
+ if(open){goEvidence();right.scrollTop=Math.max(0,el('answer').offsetTop-right.clientHeight*.40)}
+ else {right.scrollTop=0;if(!facsimile)left.scrollTop=readingPosition}
+}
+el('show').onclick=toggleAnswer;
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);
+el('star').onclick=()=>{
+ const i=state.stars.indexOf(index);
+ if(i<0)state.stars.push(index);else{state.stars.splice(i,1);focusOnly=false}
+ save();render(true)
+};
+el('focus').onclick=()=>{
+ if(!state.stars.length){notify('先点题号右侧的“☆ 重点”标记题目。');return}
+ focusOnly=!focusOnly;jump(focusOnly?stars()[0]:index)
+};
+el('fillAll').onclick=()=>{
+ const fill=el('fillAll').textContent==='回填本篇';
+ questions.forEach((x,i)=>{if(x.gi===current().gi&&x.q.Answer)state.blanks[i]=fill});
+ if(!fill)open=false;save();render(true)
+};
+el('translate').onclick=()=>{allTranslations=!allTranslations;render(true)};
+function adjust(n){document.documentElement.style.setProperty('--sz',Math.min(90,Math.max(16,parseFloat(getComputedStyle(left).fontSize)+n))+'px')}
+el('larger').onclick=()=>adjust(2);el('smaller').onclick=()=>adjust(-2);
+el('line').onchange=e=>document.documentElement.style.setProperty('--lh',e.target.value);
+el('full').hidden=!document.fullscreenEnabled;
+el('full').onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}catch{notify('请用浏览器全屏快捷键。')}};
+document.onfullscreenchange=()=>el('full').textContent=document.fullscreenElement?'退出全屏':'全屏';
+const grip=el('divider');
+grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
+grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))document.documentElement.style.setProperty('--left',Math.max(30,Math.min(73,100*e.clientX/innerWidth))+'%')};
+function stopSpeech(){if('speechSynthesis'in window)speechSynthesis.cancel();readKey='';el('speak').textContent='朗读'}
+el('speak').onclick=()=>{
+ if(readKey){stopSpeech();return}
+ if(!('speechSynthesis'in window))return notify('当前浏览器不支持朗读。');
+ const g=current().group,t=g.Material.length?g.Material.join(' '):current().q.Stem;
+ const lang=(t.match(/[a-z]/gi)||[]).length>t.length*.4?'en':'zh';
+ const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(lang));
+ if(!v)return notify('未找到本机对应语言的语音包。');
+ const id=readKey=String(Date.now());el('speak').textContent='停止';
+ const task=new SpeechSynthesisUtterance(t);task.lang=v.lang;task.voice=v;task.rate=.9;
+ task.onend=task.onerror=()=>{if(readKey===id)stopSpeech()};speechSynthesis.speak(task)
+};
+if('speechSynthesis'in window)speechSynthesis.getVoices();
+el('paperMode').hidden=el('scans').hidden=!paper.Originals?.length;
+el('paperMode').onclick=()=>{facsimile=!facsimile;selection=null;left.scrollTop=0;render(true);if(open||current().group.Kind)goEvidence()};
+el('scans').onclick=()=>{
+ const d=modal('核对原卷',el('zoom'));let holder=node(d,'div','','line');
+ const viewport=node(d,'div','','scanview'),pic=node(viewport,'img');pic.alt='原卷复核页';
+ let scale=1;
+ function magnify(n){scale=Math.max(1,Math.min(4,n));pic.style.width=scale*100+'%';pic.style.maxWidth='none';pic.style.cursor=scale>1?'zoom-out':'zoom-in'}
+ const showScan=i=>{
+  readPage=i;pic.src=paper.Originals[i].Image;viewport.scrollTop=viewport.scrollLeft=0;
+  [...holder.children].forEach((b,j)=>b.classList.toggle('on',j===i))
+ };
+ paper.Originals.forEach((item,i)=>button(holder,item.Label,()=>showScan(i),'box'));
+ button(holder,'缩小',()=>magnify(scale-.5),'box');button(holder,'放大',()=>magnify(scale+.5),'box');
+ showScan(readPage);magnify(1);
+ pic.onclick=e=>{
+  const x=e.offsetX/pic.offsetWidth,y=e.offsetY/pic.offsetHeight;
+  magnify(scale===1?2:1);
+  viewport.scrollLeft=x*pic.offsetWidth-viewport.clientWidth/2;viewport.scrollTop=y*pic.offsetHeight-viewport.clientHeight/2
+ }
+};
+el('key').onclick=()=>{
+ const d=modal('全卷答案');
+ button(d,'打印答案',()=>window.print(),'box print-hide');
+ let hidden=false;
+ button(d,'隐藏 / 显示',()=>{hidden=!hidden;d.querySelectorAll('.solution').forEach(n=>n.hidden=hidden)},'box print-hide');
+ paper.Groups.forEach((g,i)=>{
+  const block=node(d,'div','','block');node(block,'h3',groupTitle(g));const row=node(block,'div','','line');
+  questions.forEach((x,j)=>{
+   if(x.gi!==i)return;
+   const b=button(row,x.q.Number+'  ',()=>{d.close();jump(j);if(!el('show').hidden)toggleAnswer()},'box');
+   const val=x.q.Answer|| (x.q.AnswerImages.length?'见图':'未提供');
+   node(b,'b',val.length>24?'查看参考作答':val,'solution');
+   if(val.length>24)b.onclick=()=>{d.close();jump(j);toggleAnswer()}
+  })
+ })
+};
+function practice(parent,label,answer){
+ const row=node(parent,'div','','line');node(row,'span',label,'minor');
+ let b=button(row,'________',()=>{b.textContent=b.textContent==='________'?answer:'________'},'box');
+ b.dataset.expected=answer;return b
+}
+function sentenceBlock(parent,text,notes){
+ const block=node(parent,'div','','block');node(block,'p',text);
+ if(notes){
+  for(const [label,answer] of [['句型',notes.Structure],['主语',notes.Subject],['谓语',notes.Predicate],['句意',notes.Translation]])
+   if(answer)practice(block,label,answer)
+ }else{
+  const key=text.match(/\b(?:although|because|when|while|that|which|where|whose|unless|if|as|after|before)\b/i);
+  if(key)practice(block,'找连接词',key[0]);
+  const chunks=text.split(/(?<=[，,;；：])\s*|\s+(?=(?:although|because|when|while|which|where|whose|unless|if)\b)/i).filter(Boolean);
+  if(chunks.length>1)practice(block,'分句参考',chunks.join('  /  '));
+  const word=(text.match(/[a-z]{4,}/gi)||[]).sort((a,b)=>b.length-a.length)[0];
+  if(word)practice(block,text.replace(word,'________'),word);
+  if(!word&&!key)node(block,'p','可在课堂笔记中补充赏析。','minor dim');
+  else node(block,'p','本地断句练习。更完整的主谓分析可在备课时开启深度讲解。','minor dim')
+ }
+ return block
+}
+function showSentences(){
+ const d=modal('长难句分析');
+ button(d,'显示全部',()=>d.querySelectorAll('[data-expected]').forEach(b=>b.textContent=b.dataset.expected),'box print-hide');
+ button(d,'收起全部',()=>d.querySelectorAll('[data-expected]').forEach(b=>b.textContent='________'),'box print-hide');
+ button(d,'打印练习',()=>window.print(),'box print-hide');
+ let data=[...state.sentences];
+ current().group.Notes?.Sentences.forEach(s=>{if(!data.some(x=>x.text===s.Text))data.push({text:s.Text,at:index})});
+ if(!data.length)node(d,'p','在原文点一个词，选择“收藏整句”，或选中句子后点“批注”。','details');
+ for(const item of data){
+  const notes=questions[item.at]?.group.Notes?.Sentences.find(s=>s.Text===item.text);
+  const block=sentenceBlock(d,item.text,notes);
+  if(state.sentences.includes(item))button(block,'取消收藏',()=>{state.sentences=state.sentences.filter(s=>s!==item);save();showSentences()},'minor print-hide')
+ }
+}
+el('sentences').onclick=showSentences;
+function showWords(){
+ const d=modal('生词本 · '+state.words.length+' 词');
+ if(!state.words.length)node(d,'p','点选原文中的英文单词即可查词并收藏。','details');
+ for(const w of state.words){
+  const b=node(d,'div','','block');node(b,'h3',w.word);
+  node(b,'p',w.sentence);node(b,'p',w.note||paper.Words[w.word]?.[1]||'');
+  button(b,'回到原题',()=>{d.close();jump(w.at)},'box print-hide');
+  button(b,'移除',()=>{state.words=state.words.filter(a=>a!==w);save();showWords();render(true)},'print-hide')
+ }
+ const info=node(d,'details');node(info,'summary','离线词典来源');node(info,'p',paper.License,'minor')
+}
+el('words').onclick=showWords;
+el('review').onclick=()=>review('全卷');
+function review(scope){
+ const d=modal('课后检测');const tasks=[];
+ const filters=node(d,'div','','line print-hide');
+ for(const name of ['全卷','本篇','重点题','错题','生词'])button(filters,name,()=>review(name),name===scope?'on':'box');
+ if(scope==='全卷'||scope==='生词')for(let w of state.words)tasks.push([w.sentence.replace(new RegExp('\\b'+w.word.replace(/[^a-z'’\-]/g,'')+'\\b','i'),'________'),w.word,w.note]);
+ questions.forEach(({q},i)=>{
+  if(!q.Answer||q.Answer.length>90||scope==='生词')return;
+  if(scope==='本篇'&&questions[i].gi!==current().gi)return;
+  if(scope==='重点题'&&!state.stars.includes(i))return;
+  if(scope==='错题'&&(!state.choices[i]||!/^[A-H]$/.test(q.Answer)||state.choices[i]===q.Answer))return;
+  const g=questions[i].group,marked=g.Material.find(p=>p.includes('___'+q.Number+'___'));
+  let t=marked?marked.replace('___'+q.Number+'___','________'):q.Stem;
+  tasks.push(['第 '+q.Number+' 题　'+t+(q.Options.length?'\n'+q.Options.join('　'):''),q.Answer,q.Analysis])
+ });
+ if(!tasks.length){node(d,'p','本组暂无可评分的题目。可点选选项作答、标记重点或收藏生词。');return}
+ const progress=node(d,'p','独立作答后，点“核对本次练习”。','dim');
+ const results=[];
+ button(d,'核对本次练习',()=>{
+  let done=0,hits=0;
+  for(const [input,a,status] of results){
+   const t=input.value.trim().toLowerCase();if(!t){status.textContent='';continue}
+   const ok=t===a.trim().toLowerCase();done++;if(ok)hits++;
+   status.textContent=ok?'答对了':'参考答案　'+a;
+   status.style.color=ok?'var(--green)':'var(--red)'
+  }
+  progress.textContent='已作答 '+done+' / '+tasks.length+'　答对 '+hits+' 题，按参考文本核对。'
+ },'primary print-hide');
+ button(d,'打印练习',()=>window.print(),'box print-hide');
+ for(let [text,a,explain] of tasks){
+  const b=node(d,'div','','block');node(b,'p',text);
+  const input=node(b,'input');input.placeholder='填写答案';input.style.padding='.5em';input.style.width='min(100%,25em)';
+  results.push([input,a,node(b,'p')]);let det=node(b,'details');node(det,'summary','查看解析');node(det,'p',a+'  '+(explain||''))
+ }
+};
+
+let selection=null;
+document.addEventListener('selectionchange',()=>{
+ let s=getSelection();if(!s||s.isCollapsed||!s.rangeCount)return;
+ const r=s.getRangeAt(0);let a=r.startContainer;
+ if(a.nodeType===3)a=a.parentElement;
+ const root=a.closest('[data-anchor]');
+ if(!root||!root.contains(r.endContainer))return;
+ const before=document.createRange();before.selectNodeContents(root);before.setEnd(r.startContainer,r.startOffset);
+ selection={anchor:root.dataset.anchor,start:before.toString().length,end:before.toString().length+s.toString().length,text:s.toString(),at:index}
+});
+el('pen').onmousedown=e=>e.preventDefault();
+el('pen').onclick=()=>{
+ const item=selection?.at===index?selection:null;
+ const d=modal('课堂批注');
+ node(d,'p',item?.text||'先在左侧选中文字，再点“批注”可划线、标色或收藏。','details');
+ if(item){
+  for(let [label,cls] of [['高亮','highlight'],['下划线','under']])button(d,label,()=>{
+   if(item.text.includes('___')||[...document.querySelectorAll('[data-anchor]')].some(t=>t.dataset.anchor===item.anchor&&t.querySelector('.blank'))){d.close();notify('含回填空格的段落请使用文字笔记。');return}
+   state.marks.push({...item,cls});save();d.close();selection=null;render(true)
+  },'box');
+  button(d,'收藏句子',()=>{remember(item.text);d.close()},'box')
+ }
+ button(d,'撤销上一笔',()=>{state.marks.pop();save();d.close();render(true)},'box');
+ const t=node(d,'textarea');t.placeholder='给当前题目写一条课堂笔记';t.value=state.notes[index]||'';
+ t.style.marginBlock='1em';
+ button(d,'保存笔记',()=>{state.notes[index]=t.value;save();d.close();tab=0;render(true)},'primary')
+};
+el('save').onclick=()=>{
+ const clone=document.documentElement.cloneNode(true);
+ for(const id of ['left','right','groups','tabs','numbers','popup','wordCard','zoom'])clone.querySelector('#'+id).replaceChildren();
+ const data=clone.querySelector('#annotations');data.textContent=annotations().replace(/</g,'\\u003c');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(['<!doctype html>\n',clone.outerHTML],{type:'text/html;charset=utf-8'}));
+ link.download=(paper.Title||'课堂').replace(/[\\/:*?"<>|]/g,'_').slice(0,75)+'（批注版）.html';
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+};
+document.onkeydown=e=>{
+ if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+ if(e.key==='ArrowRight')move(1);
+ if(e.key==='ArrowLeft')move(-1)
+};
+document.title=paper.Title||'互动讲评';el('course').textContent=document.title;
+const initial=questions.findIndex(x=>x.group.Title!=='听力'&&x.q.Answer);
+index=Math.max(0,initial);
+render();
+</script>
+</body>
+</html>

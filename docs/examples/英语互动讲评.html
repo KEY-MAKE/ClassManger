@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>互动讲评</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#203533;--dim:#5f716e;--green:#126453;--red:#a8472e;--paper:#fdfcf8;--line:#d8e0d9;--active:#e2f1e9;--sz:clamp(22px,1.91vw,46px);--lh:1.68;--left:59%}
+body{margin:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;height:100dvh;background:var(--paper);font:clamp(14px,1.08vw,24px)/1.5 "Microsoft YaHei UI",sans-serif;color:var(--ink)}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select{background:transparent;border:1px solid transparent;padding:.41em .71em;cursor:pointer;white-space:nowrap;border-radius:.45em;flex-shrink:0}
+button:not(:disabled):hover,button.active,select:hover{color:var(--green);background:var(--active)}
+button:disabled{opacity:.4;cursor:default}
+button.primary,button.primary:hover,button.on,button.on:hover{background:var(--green);color:white}
+button.box,select,textarea,input{border:1px solid var(--line);background:white}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #60b5ab}
+header,footer,.line,nav,.toolbar,.tools{display:flex;align-items:center;gap:.45em}
+header,footer{padding:.62em 1.45vw;background:white}
+header{border-bottom:1px solid var(--line)}
+#course{font-size:1.13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:5em}
+.brand{color:var(--green);font-weight:700;letter-spacing:.04em;white-space:nowrap;border-right:1px solid var(--line);padding-right:.9em;margin-right:.35em}
+.fill{flex:1}
+.dim,small{color:var(--dim)}
+nav{background:#f1f4ef;padding:.48em 1.45vw;border-bottom:1px solid var(--line);overflow:auto;gap:.35em .75em;flex-wrap:wrap;max-height:24vh;scrollbar-width:thin}
+nav button{font-weight:600}
+nav button.on{background:var(--red)!important}
+main{display:grid;grid-template-columns:minmax(0,var(--left)) 8px minmax(0,1fr);min-height:0}
+#divider{cursor:col-resize;background:linear-gradient(90deg,transparent 3px,var(--line) 3px 4px,transparent 4px);touch-action:none;position:relative}
+#divider:after{position:absolute;content:"";background:#b6c9bf;width:4px;height:2.4em;top:47%;left:2px;border-radius:4px}
+section{display:flex;flex-direction:column;min-width:0;min-height:0}
+section+div+section{background:#fff}
+.toolbar,.tools{padding:.65em 1.45vw;border-bottom:1px solid var(--line);overflow:auto;min-height:3.7em;scrollbar-width:thin}
+.toolbar strong{color:var(--red);white-space:nowrap}
+#tabs button{font-weight:600;border-radius:0;padding:.42em .58em}
+#tabs button.active{background:white;color:var(--green);border-bottom:3px solid var(--green)}
+article{min-height:0;overflow:auto;overflow-wrap:anywhere;scrollbar-color:#c1cec7 transparent;scrollbar-width:thin;flex:1}
+#left,#right{font:var(--sz)/var(--lh) Georgia,"Times New Roman","Microsoft YaHei",sans-serif;padding:1em 2.3vw 2em;position:relative}
+#right{font-size:calc(var(--sz)*.94);padding:.9em 1.85vw 2.4em}
+p{white-space:pre-wrap;margin:0 0 .86em}
+h1,h2,h3{font-family:"Microsoft YaHei",sans-serif;line-height:1.38;margin:.08em 0 .7em}
+h1{font-size:1.21em}h2{font-size:1.13em}h3{font-size:1em}
+#left p{white-space:pre-wrap;scroll-margin-top:12vh}
+#left p.cn{text-indent:2em}
+#left p.latin{text-indent:0}
+.para{margin:0 0 1em;position:relative}
+.para p{margin:0}
+.serial{font:600 .61em "Microsoft YaHei";color:#78908b;margin-right:.5em;user-select:none}
+.trans,.minor,.badge,.tag{font:normal max(14px,.69em)/1.6 "Microsoft YaHei",sans-serif}
+.trans{color:var(--green);display:block;margin-top:.4em;padding-bottom:.2em}
+.translation{font-size:.84em;color:#435d58;padding:.4em .6em;background:#f1f4ed;border-left:3px solid #669589}
+.word{cursor:pointer}
+.word:hover,.word.saved{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.evidence{background:#ffe8a0;box-shadow:0 .09em #e9b934;scroll-margin:18vh 0}
+.highlight{background:#f9dd84}
+.under{border-bottom:3px solid #c54f31}
+.blank{font:bold .86em Georgia;color:var(--red);border:0;border-bottom:2px solid currentColor;border-radius:0;padding:.05em .53em;white-space:normal}
+.blank.current{background:#ffebaf;outline:1px solid #c58e26;border-radius:.25em}
+.blank.solved{background:var(--green);color:#fff;border-radius:.24em}
+.choice{display:flex;width:100%;gap:.6em;text-align:left;white-space:pre-wrap;padding:.44em .6em;margin-bottom:.35em;line-height:1.42;overflow-wrap:anywhere}
+.choice b{color:var(--red)}.choice span{min-width:0}
+.choice.correct{background:var(--active);border-color:#81beaa;color:#145746}
+.choice.selected{border-color:#336994;background:#eef6ff}
+.choice.wrong{background:#fff1e9;border-color:#dc957c}
+#answer{background:#eff7f3;border-left:4px solid var(--green);padding:.7em;margin-top:1em;scroll-margin:1em 0}
+#answer p{margin-bottom:.42em}
+#answer h3{font-size:.86em;margin:.5em 0 .35em;color:var(--green)}
+#answer .tag,.tag{color:var(--green);font-weight:600}
+.badge{color:var(--red);font-weight:600;margin-bottom:.7em}
+#numbers{display:flex;gap:.2em;overflow:auto;scrollbar-width:thin}
+#numbers button{font-weight:650;min-width:2.4em;padding:.25em .55em}
+#numbers .marked{box-shadow:inset 0 -3px #d7a33a}
+#star{color:var(--red)}
+img{max-width:100%;display:block;max-height:75vh;object-fit:contain;margin:.45em auto;cursor:zoom-in}
+footer{border-top:1px solid var(--line)}
+#count{font-weight:600;color:var(--dim);white-space:nowrap}
+dialog{border:1px solid var(--line);border-radius:.9em;padding:1.4em;box-shadow:0 12px 48px #15383224;color:var(--ink);width:min(92vw,930px);max-height:89vh;overflow:auto;overflow-wrap:anywhere;font-size:1.15em}
+dialog::backdrop{background:#10272259}
+dialog .line{flex-wrap:wrap}
+dialog p{line-height:1.7;white-space:pre-wrap}
+#wordCard{width:min(95vw,520px);position:fixed;inset:auto;margin:0;font-size:1.18em}
+#wordCard::backdrop{background:transparent}
+#zoom{width:96vw;max-height:96vh;text-align:center}
+.edit-field{margin-top:1em;display:block}
+.edit-field textarea{margin-top:.35em;min-height:3.5em}
+.scanview{overflow:auto;max-height:calc(92vh - 10em);margin-top:.7em}
+.paper-strip{width:100%;overflow:hidden}
+.paper-strip img{max-width:none;max-height:none;margin:0}
+#left.facsimile{padding:0;background:#fff}
+#film{position:sticky;top:0;padding:.35em .7em;background:#f2f5f1;border-bottom:1px solid var(--line);font:16px "Microsoft YaHei";z-index:2;overflow:auto}
+#zoom img{max-height:none;width:100%;cursor:zoom-out}
+#notice{background:var(--ink);color:white;border-radius:.6em;padding:.75em 1.2em;position:fixed;bottom:5em;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none}
+.block{padding:.8em 0;border-bottom:1px solid var(--line)}
+.block:last-child{border:none}
+.block p{margin-bottom:.45em}
+.details{background:#f4f7f2;padding:.65em .8em;border-radius:.35em;margin:.5em 0}
+details summary{cursor:pointer;color:var(--green);font-weight:600}
+textarea{width:100%;min-height:5em;padding:.65em;resize:vertical;border-radius:.4em}
+nav button,header button,footer button{font-weight:550}
+@media(max-width:1080px){.toolbar,.tools{padding-inline:.6em}header,footer{gap:.18em}header button,footer button{padding:.42em .5em}.brand{display:none}}
+@media(max-aspect-ratio:1/1){body{font-size:14px}main{grid-template-columns:1fr;grid-template-rows:1fr 0 1fr}footer,header{overflow-x:auto}#course,#divider,#lineLabel{display:none}#left,#right{font-size:min(1em + 6px,var(--sz));padding:.6em}.tools,.toolbar{min-height:3.1em;padding-block:.16em}#tabs button{font-size:13px}}
+@media print{body{display:block;height:auto}body>header,body>footer,body>nav,#notice,#wordCard,body:has(dialog[open])>main,dialog button.print-hide{display:none!important}dialog[open]{display:block;position:static;overflow:visible;max-height:none;width:100%;box-shadow:none;border:0;padding:0}dialog::backdrop{display:none}.block{break-inside:avoid}section,article{display:block!important;overflow:visible!important}main{display:block}}
+</style>
+</head>
+<body>
+<header>
+<span class="brand">互动讲评</span><strong id="course"></strong><span class="fill"></span>
+<button id="key" class="primary">全卷答案</button>
+<button id="sentences">长难句</button><button id="words">生词本</button>
+<button id="review">课后检测</button>
+<button id="save" class="box">存批注版</button><button id="full" class="box">全屏</button>
+</header>
+<nav id="groups" aria-label="篇目与题型"></nav>
+<main>
+<section>
+<div class="toolbar">
+<strong id="source">阅读原文</strong><span class="fill"></span>
+<button id="paperMode" hidden>原图阅读</button><button id="scans" hidden>核对原页</button><button id="proofread" title="修改本份互动课堂中的材料、题干和选项">校对</button><button id="speak">朗读</button>
+<button id="translate" hidden>全文翻译</button><button id="pen" class="box">批注</button>
+</div>
+<article id="left" tabindex="0" aria-label="原文"></article>
+</section>
+<div id="divider" title="拖动分栏" role="separator"></div>
+<section>
+<div id="tabs" class="toolbar"></div>
+<div class="tools"><div id="numbers"></div><span class="fill"></span><button id="star" title="标记重点题">☆ 重点</button></div>
+<article id="right" tabindex="0" aria-label="题目与讲解"></article>
+</section>
+</main>
+<footer>
+<button id="smaller" aria-label="缩小字号" class="box">A−</button><button id="larger" aria-label="放大字号" class="box">A+</button>
+<label id="lineLabel">行距 <select id="line"><option>1.4</option><option selected>1.68</option><option>1.9</option><option>2.2</option></select></label>
+<button id="focus">只讲重点</button><button id="fillAll" hidden>回填本篇</button>
+<span class="fill"></span><span id="count" aria-live="polite"></span>
+<button id="prev" class="box">上一题</button><button id="show" class="primary">查看答案</button><button id="next" class="box">下一题</button>
+</footer>
+<dialog id="popup"></dialog><dialog id="wordCard"></dialog><dialog id="zoom"></dialog><div id="notice" hidden></div>
+<script id="annotations" type="application/json">{}</script>
+<script>
+'use strict';
+const paper={"Title":"\u82F1\u8BED \u00B7 \u9605\u8BFB\u4E0E\u8BED\u8A00\u8FD0\u7528","Subject":"\u82F1\u8BED","Words":{"when":["hwen","conj. \u5F53...\u7684\u65F6\u5019 \u00B7 adv. \u4F55\u65F6, \u4EC0\u4E48\u65F6\u5019 \u00B7 pron. \u4EC0\u4E48\u65F6\u4FAF \u00B7 n. \u65F6\u95F4","when"],"the":["\u00F0\u04D9","art. \u90A3","the"],"morning":["\u0027m\u0252:ni\u014B","n. \u65E9\u6668, \u65E9\u4E0A, \u521D\u671F","morning"],"sun":["s\u028Cn","n. \u592A\u9633, \u65E5, \u65E5\u5149, \u9633\u5149 \u00B7 vt. \u6652 \u00B7 vi. \u6652\u592A\u9633","sun"],"reached":["ri:t\u0283","n. \u4F38\u51FA, \u5EF6\u4F38, \u533A\u57DF, \u8303\u56F4, \u6D41\u57DF, \u5CAC \u00B7 vt. \u5230\u8FBE, \u8FBE\u5230, \u4F38\u51FA, \u5EF6\u4F38, \u5F71\u54CD \u00B7 vi. \u8FBE\u5230, \u5EF6\u4F38, \u4F38\u51FA\u624B, \u4F20\u5230","reach"],"glass":["gl\u0251:s","n. \u73BB\u7483, \u73BB\u7483\u676F, \u900F\u955C \u00B7 vt. \u88C5\u73BB\u7483\u4E8E, \u53CD\u5C04, \u53CD\u6620 \u00B7 vi. \u6210\u73BB\u7483\u72B6","glass"],"trees":["","n. \u6811\u6728\uFF1B\u4E54\u6728\uFF1B\u6811\u72B6\u7ED3\u6784\uFF08tree\u7684\u590D\u6570\uFF09","trees"],"appeared":["\u04D9\u0027pi\u04D9","vi. \u51FA\u73B0, \u663E\u5F97, \u6765\u5230 \u00B7 [\u6CD5] \u51FA\u5EAD, \u5230\u6848, \u51FA\u73B0","appear"],"to":["tu:","prep. \u5230, \u5411, \u8D8B\u4E8E \u00B7 adv. \u5411\u524D","to"],"grow":["gr\u04D9u","vt. \u79CD\u690D, \u4F7F\u957F\u6EE1 \u00B7 vi. \u751F\u957F, \u53D8\u6210, \u53D1\u5C55","grow"],"inside":["\u0027in\u0027said","n. \u5185\u90E8, \u5185\u810F, \u5185\u5E55 \u00B7 a. \u5185\u90E8\u7684, \u79D8\u5BC6\u7684, \u6237\u5185\u7684 \u00B7 adv. \u5728\u91CC\u9762 \u00B7 prep. \u5728...\u4E4B\u5185","inside"],"our":["\u0027au\u04D9","pron. \u6211\u4EEC\u7684","our"],"school":["sku:l","n. \u5B66\u6821, \u9C7C\u7FA4, \u95E8\u6D3E, \u5B66\u6D3E \u00B7 vt. \u6559\u80B2, \u8BAD\u7EC3, \u57F9\u517B \u00B7 vi. \u6210\u7FA4\u5730\u6E38","school"],"library":["\u0027laibr\u04D9ri","n. \u56FE\u4E66\u9986, \u85CF\u4E66, \u5E93 \u00B7 [\u8BA1] \u5E93","library"],"blackbird":["\u0027bl\u00E6kb\u04D9:d","n. \u9ED1\u9E1F","blackbird"],"straight":["streit","n. \u76F4\u7EBF, \u76F4 \u00B7 a. \u76F4\u7684, \u7B14\u76F4\u7684, \u6B63\u76F4\u7684, \u76F4\u63A5\u7684, \u8FDE\u7EED\u7684, \u6574\u9F50\u7684 \u00B7 adv. \u76F4\u63A5\u5730, \u7ACB\u5373, \u4E0D\u65AD\u5730","straight"],"towards":["t\u04D9\u0027w\u0254:dz","prep. \u5411, \u5BF9\u4E8E, \u4E3A\u4E86","towards"],"leaves":["li:v","n. \u8BB8\u53EF, \u544A\u522B, \u8BF7\u5047, \u4F11\u5047 \u00B7 vt. \u79BB\u5F00, \u5269\u4E0B, \u9057\u5FD8, \u59D4\u6258, \u4E22\u5F03 \u00B7 vi. \u51FA\u53D1, \u79BB\u5F00, \u751F\u53F6","leave"],"and":["\u00E6nd","conj. \u548C, \u4E0E \u00B7 [\u8BA1] \u4E0E","and"],"hit":["hit","n. \u6253\u51FB, \u6253, \u51B2\u649E, \u8BBD\u523A \u00B7 vt. \u6253, \u6253\u51FB, \u78B0\u649E, \u6253\u4E2D, \u88AD\u51FB, \u5076\u7136\u78B0\u4E0A \u00B7 vi. \u6253, \u6253\u4E2D, \u6253\u51FB, \u78B0\u649E, \u5076\u7136\u78B0\u4E0A \u00B7 [\u8BA1] \u51FB\u4E2D; \u627E\u5230; \u77AC\u65F6\u6253\u6270","hit"],"window":["\u0027wind\u04D9u","n. \u7A97\u6237, \u7A97\u5B50, \u7A97\u53E3 \u00B7 vt. \u7ED9...\u5F00\u7A97 \u00B7 [\u8BA1] \u7A97\u53E3","window"],"it":["it","pron. \u5B83 \u00B7 [\u8BA1] \u4FE1\u606F\u8BBA, \u8F93\u5165\u7EC8\u7AEF, \u667A\u80FD\u7EC8\u7AEF, \u5185\u6355\u83B7","it"],"soon":["su:n","adv. \u4E0D\u4E45, \u65E9, \u5FEB, \u5B81\u53EF","soon"],"recovered":["","v. \u91CD\u65B0\u83B7\u5F97\uFF1B\u6062\u590D\uFF08recover\u7684\u8FC7\u53BB\u5206\u8BCD\uFF09","recovered"],"but":["b\u028Ct","prep. \u9664\u4E86 \u00B7 conj. \u4F46\u662F \u00B7 adv. \u4EC5\u4EC5","but"],"class":["kl\u0251:s","n. \u73ED\u7EA7, \u9636\u7EA7, \u79CD\u7C7B, \u8BFE \u00B7 vt. \u5206\u7C7B \u00B7 [\u8BA1] \u7C7B\u522B; \u7C7B; \u79CD\u7C7B; \u7C7B\u7A0B","class"],"wanted":["\u0027w\u0254ntid. \u0027w\u0254:n-","a. \u88AB\u901A\u7F09\u7684","wanted"],"stop":["st\u0252p","n. \u505C\u6B62, \u8F66\u7AD9, \u9017\u7559, \u586B\u585E, \u969C\u788D, (\u98CE\u7434\u7684)\u97F3\u6813 \u00B7 vi. \u505C\u6B62, \u88AB\u585E\u4F4F \u00B7 vt. \u585E\u4F4F, \u5835\u585E, \u963B\u6B62, \u51FB\u843D, \u505C\u6B62, \u7EC8\u6B62, \u65AD\u7EDD","stop"],"happening":["\u0027h\u00E6p\u04D9ni\u014B","n. \u4E8B\u4EF6, \u610F\u5916\u53D1\u751F\u7684\u4E8B","happening"],"again":["\u04D9\u0027gein","adv. \u518D\u4E00\u6B21, \u53C8, \u5230\u539F\u5904","again"],"at":["\u00E6t","prep. \u5728, \u5411, \u5BF9 \u00B7 [\u8BA1] \u5730\u5740\u8F6C\u6362\u5668, \u5F02\u5E38\u4F20\u8F93, \u81EA\u52A8\u8BA2\u7968","at"],"first":["f\u04D9:st","adv. \u9996\u5148, \u7B2C\u4E00, \u4F18\u5148 \u00B7 a. \u7B2C\u4E00\u7684 \u00B7 num. \u7B2C\u4E00 \u00B7 n. \u5F00\u59CB, \u7B2C\u4E00","first"],"we":["wi:","pron. \u6211\u4EEC","we"],"put":["put","vt. \u653E, \u6446, \u5B89\u7F6E, \u79FB\u52A8, \u53D1\u5C04, \u6295\u63B7, \u5199\u4E0A, \u8868\u8FBE, \u4F7F\u4ECE\u4E8B, \u4F7F\u53D7\u5230, \u9A71\u4F7F, \u8D4B\u4E88 \u00B7 vi. \u51FA\u53D1, \u822A\u884C, \u53D1\u82BD \u00B7 n. \u63B7, \u80A1\u7968\u51FA\u552E\u6743, \u7B28\u86CB \u00B7 a. \u56FA\u5B9A\u4E0D\u52A8\u7684 \u00B7 [\u8BA1] \u53D1\u9001\u6587\u4EF6","put"],"single":["\u0027si\u014Bgl","a. \u5355\u8EAB\u7684, \u5355\u7A0B\u7684, \u5355\u4E00\u7684, \u4E2A\u522B\u7684, \u5B64\u72EC\u7684, \u4E13\u4E00\u7684 \u00B7 n. \u4E00\u4E2A, \u5355\u6253, \u5355\u7A0B\u7968 \u00B7 vt. \u9009\u51FA \u00B7 vi. \u51FB\u51FA\u4E00\u5792\u6253 \u00B7 [\u8BA1] \u5355\u7CBE\u5EA6\u578B","single"],"paper":["\u0027peip\u04D9","n. \u7EB8, \u6587\u4EF6, \u6587\u7AE0, \u62A5\u7EB8, \u8BC1\u5238, \u8BC1\u4EF6 \u00B7 vt. \u7528\u7EB8\u7CCA, \u8D34\u58C1\u7EB8\u4E8E, \u7528\u7EB8\u5305\u88C5 \u00B7 vi. \u8D34\u58C1\u7EB8 \u00B7 a. \u7EB8\u505A\u7684, \u7EB8\u4E0A\u7684","paper"],"bird":["b\u04D9:d","n. \u9E1F, \u7FBD\u6BDB\u7403 \u00B7 vi. \u6253\u9E1F","bird"],"in":["in","prep. \u5728...\u671F\u95F4, \u5728...\u4E4B\u5185, \u5904\u4E8E...\u4E4B\u4E2D, \u4ECE\u4E8B\u4E8E, \u6309\u7167, \u7A7F\u7740 \u00B7 adv. \u8FDB\u5165, \u671D\u91CC, \u5728\u91CC\u9762, \u5728\u5C4B\u91CC \u00B7 a. \u5728\u91CC\u9762\u7684, \u5728\u671D\u7684 \u00B7 n. \u6267\u653F\u8005, \u4EA4\u60C5","in"],"middle":["\u0027midl","n. \u4E2D\u592E, \u4E2D\u95F4, \u8170\u90E8 \u00B7 a. \u4E2D\u592E\u7684, \u4E2D\u5EB8\u7684, \u4E2D\u95F4\u7684","middle"],"of":["\u0252v","prep. \u7684, \u5C5E\u4E8E","of"],"next":["\u0027nekst","n. \u4E0B\u4E00\u4E2A \u00B7 a. \u4E0B\u4E00\u4E2A\u7684, \u5176\u6B21\u7684, \u8D34\u8FD1\u7684 \u00B7 adv. \u7136\u540E, \u4E0B\u6B21, \u6B21\u4E8E \u00B7 [\u8BA1] \u8FD1\u90BB\u5E72\u6270","next"],"day":["dei","n. \u5929, \u65E5\u5B50, \u767D\u5929, \u5DE5\u4F5C\u65E5 \u00B7 [\u533B] \u65E5(\u4E00\u663C\u591C), \u663C, \u767D\u5929","day"],"sparrow":["\u0027sp\u00E6r\u04D9u","n. \u9EBB\u96C0","sparrow"],"into":["\u0027intu:","prep. \u8FDB\u5165...\u4E4B\u5185, \u671D..., \u6DF1\u5165...\u4E4B\u4E2D, \u6210\u4E3A...\u72B6\u51B5","into"],"empty":["\u0027empti","a. \u7A7A\u7684, \u7A7A\u865A\u7684, \u7A7A\u8179\u7684, \u7A7A\u6D1E\u7684 \u00B7 n. \u7A7A\u7684\u4E1C\u897F, \u7A7A\u8F66 \u00B7 vt. \u5012\u7A7A, \u4F7F\u53D8\u7A7A, \u4F7F\u6392\u51FA \u00B7 vi. \u6D41\u7A7A \u00B7 [\u8BA1] \u7A7A","empty"],"space":["speis","n. \u4F4D\u7F6E, \u7A7A\u95F4, \u8DDD\u79BB, \u592A\u7A7A, \u7A7A\u767D, \u95F4\u9694, (\u671F\u520A\u7B49\u7684)\u7BC7\u5E45 \u00B7 vt. \u9694\u5F00, \u5206\u9694 \u00B7 vi. \u7559\u95F4\u9694 \u00B7 [\u8BA1] \u7A7A\u767D, \u7A7A\u683C\u6821\u9A8C","space"],"beside":["bi\u0027said","prep. \u5728\u65C1\u8FB9","beside"],"needed":["","a. \u9700\u8981\u7684","needed"],"different":["\u0027dif\u04D9r\u04D9nt","a. \u4E0D\u540C\u7684 \u00B7 [\u673A] \u5DEE\u52A8, \u5FAE\u5206\u7684, \u5DEE\u901F\u5668","different"],"plan":["pl\u00E6n","n. \u8BA1\u5212, \u65B9\u6848, \u7B56\u7565, \u65B9\u6CD5, \u8FDB\u5EA6\u8868, \u7A0B\u5E8F\u8868, \u5E73\u9762\u56FE, \u8BBE\u8BA1\u56FE, \u8F6E\u5ED3, \u793A\u610F\u56FE \u00B7 vt. \u8BA1\u5212, \u8BBE\u8BA1, \u610F\u6B32 \u00B7 vi. \u8BA2\u8BA1\u5212","plan"],"art":["\u0251:t","n. \u827A\u672F, \u4EBA\u6587\u79D1\u5B66, \u6280\u672F, \u5DE7\u5999, \u8BE1\u8BA1, \u7F8E\u672F \u00B7 [\u8BA1] \u5B9E\u9645\u4FDD\u6301\u65F6\u95F4, \u7279\u8BB8\u6743\u548C\u8D44\u6E90\u8868, \u5E73\u5747\u68C0\u7D22\u65F6\u95F4, \u5E73\u5747\u8FD0\u884C\u65F6\u95F4","art"],"teacher":["\u0027ti:t\u0283\u04D9","n. \u6559\u5E08, \u8001\u5E08, \u5BFC\u5E08","teacher"],"suggested":["","a. \u5EFA\u8BAE\u7684\uFF1B\u6697\u793A\u7684","suggested"],"making":["\u0027meiki\u014B","n. \u5236\u9020, (\u624B\u5DE5)\u5236\u9020\u4E1A, \u5236\u4F5C, \u5F62\u6210, \u53D1\u5C55, \u8981\u7D20, \u5185\u5728\u56E0\u7D20, \u8D5A\u5934, \u5236\u9020\u7269","making"],"curtains":["\u0027k\u04D9:t\u04D9nz","n. [\u4FDA]\u707E\u96BE\uFF1B\u7A97\u5E18\uFF08curtain\u7684\u590D\u6570\uFF09","curtains"],"out":["aut","a. \u5916\u9762\u7684, \u7184\u706D\u7684, \u7ED3\u675F\u7684 \u00B7 adv. \u5728\u5916, \u7184\u706D, \u51FA\u73B0 \u00B7 prep. \u51FA\u81EA, \u79BB\u53BB, \u5411","out"],"short":["\u0283\u0252:t","a. \u77ED\u7684, \u8FD1\u7684, \u77EE\u7684, \u77ED\u671F\u7684, \u7B80\u77ED\u7684, \u5C11\u91CF\u7684 \u00B7 adv. \u7B80\u77ED\u5730, \u7A81\u7136 \u00B7 n. \u627C\u8981, \u77ED\u7247, \u7F3A\u4E4F \u00B7 vt. \u6545\u610F\u5C11\u7ED9, \u4F7F\u77ED\u8DEF","short"],"bright":["brait","a. \u660E\u4EAE\u7684, \u806A\u660E\u7684, \u9C9C\u660E\u7684, \u6B22\u5FEB\u7684 \u00B7 adv. \u660E\u4EAE\u5730, \u6B22\u5FEB\u5730","bright"],"threads":["\u03B8red","n. \u7EBF, \u4E1D, \u7EA4\u7EF4, \u7EBF\u7D22 \u00B7 vt. \u7A7F\u7EBF\u4E8E, \u7A7F\u8FC7, \u901A\u8FC7, \u7528\u7EBF\u7A7F\u6210 \u00B7 vi. \u7A7F\u8FC7 \u00B7 [\u8BA1] \u7EBF\u7D22, \u7EBF\u7A0B","thread"],"hung":["h\u028C\u014B","hang\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","hung"],"them":["\u00F0em","pron. \u4ED6\u4EEC, \u5979\u4EEC, \u5B83\u4EEC","them"],"outside":["\u0027aut\u0027said","n. \u5916\u9762, \u5916\u8868, \u5916\u754C \u00B7 a. \u5916\u9762\u7684, \u5916\u8868\u7684, \u5916\u754C\u7684 \u00B7 adv. \u5916\u9762, \u5916\u8868, \u5916\u754C","outside"],"just":["d\u0292\u028Cst","a. \u6B63\u76F4\u7684, \u5408\u7406\u7684, \u6B63\u786E\u7684, \u5E94\u5F97\u7684 \u00B7 adv. \u521A\u521A, \u6B63\u597D, \u4EC5\u4EC5","just"],"hand":["h\u00E6nd","n. \u624B, \u722A, \u6307\u9488, \u638C\u63E1, \u534F\u52A9, \u4EBA\u624B, \u624B\u827A, \u624B\u8FF9, \u652F\u914D, \u63D2\u624B \u00B7 vt. \u4EA4\u7ED9, \u652F\u6301, \u6400\u6276","hand"],"width":["wid\u03B8","n. \u5BBD\u5EA6, \u5BBD\u5E7F, \u5E7F\u535A \u00B7 [\u533B] \u5BBD\u5EA6","width"],"apart":["\u04D9\u0027p\u0251:t","adv. \u6210\u96F6\u788E, \u6210\u8DDD\u79BB, \u5206\u522B\u5730, \u5206\u79BB\u7740 \u00B7 a. \u5206\u79BB\u7684","apart"],"kept":["kept","keep\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","kept"],"windows":["\u0027wind\u04D9u","n. \u7A97\u6237, \u7A97\u5B50, \u7A97\u53E3 \u00B7 vt. \u7ED9...\u5F00\u7A97 \u00B7 [\u8BA1] \u7A97\u53E3","window"],"visible":["\u0027viz\u04D9bl","a. \u770B\u5F97\u89C1\u7684, \u660E\u663E\u7684, \u663E\u7136\u7684 \u00B7 n. \u53EF\u89C1\u7269","visible"],"birds":["","n. \u9E1F\u7C7B\uFF1B\u79BD\uFF08bird\u7684\u590D\u6570\uFF09","birds"],"by":["bai","prep. \u88AB, \u7ECF, \u7531, \u5728...\u4E4B\u65C1 \u00B7 adv. \u7ECF\u8FC7, \u5728\u8FD1\u5904","by"],"breaking":["\u0027breiki\u014B","[\u8BA1] \u65AD\u5F00, \u505C\u6B62, \u8BBE\u65AD\u70B9 \u00B7 [\u5316] \u6253\u5F00; \u5206\u5272; \u6253\u788E; \u8F67\u788E; \u7834\u788E","breaking"],"up":["\u028Cp","a. \u5411\u4E0A\u7684, \u8D77\u5E8A\u7684, \u6DA8\u7684 \u00B7 adv. \u5411\u4E0A, \u4E0A\u6DA8 \u00B7 prep. \u5728...\u4E0A\u9762, \u5411...\u7684\u8F83\u9AD8\u5904","up"],"reflection":["ri\u0027flek\u0283\u04D9n","n. \u53CD\u6620, \u6C89\u601D, \u6620\u50CF, \u60F3\u6CD5, \u8D23\u96BE \u00B7 [\u8BA1] \u53CD\u5C04","reflection"],"for":["f\u0252:","prep. \u4E3A, \u56E0\u4E3A, \u81F3\u4E8E \u00B7 conj. \u56E0\u4E3A \u00B7 [\u8BA1] DOS\u6279\u5904\u7406\u547D\u4EE4:\u5BF9\u4E00\u7EC4\u53C2\u6570\u91CD\u590D\u6267\u884C\u6307\u5B9A\u7684\u547D\u4EE4","for"],"six":["siks","num. \u516D, \u516D\u4E2A","six"],"weeks":["wi:ks","n. \u5A01\u514B\u65AF\uFF08\u59D3\u6C0F\uFF09","weeks"],"record":["ri\u0027k\u0252:d","n. \u8BB0\u5F55, \u5C65\u5386, \u6863\u6848, \u5BA1\u5224\u8BB0\u5F55, \u6700\u9AD8\u7EAA\u5F55, \u5531\u7247 \u00B7 vt. \u8BB0\u5F55, \u8BB0\u8F7D, \u6807\u660E, \u5C06...\u5F55\u97F3 \u00B7 vi. \u8BB0\u5F55, \u5F55\u97F3, \u53EF\u88AB\u5F55\u97F3 \u00B7 a. \u521B\u7EAA\u5F55\u7684 \u00B7 [\u8BA1] \u5F55\u5236, \u8BB0\u5F55","record"],"not":["n\u0252t","adv. \u4E0D, \u975E, \u672A \u00B7 [\u8BA1] \u975E","not"],"struck":["str\u028Ck","a. \u53D7\u7F62\u5DE5\u5F71\u54CD\u7684 \u00B7 strike\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","struck"],"could":["kud","aux. \u53EF\u4EE5, \u80FD","could"],"still":["stil","n. \u84B8\u998F\u5BA4, \u5BC2\u9759, \u5267\u7167 \u00B7 v. \u84B8\u998F, (\u4F7F)\u5E73\u9759, (\u4F7F)\u9759\u6B62 \u00B7 a. \u9759\u6B62\u7684, \u4E0D\u52A8\u7684, \u9759\u5BC2\u7684, \u4E0D\u8D77\u6CE1\u7684, \u9759\u7269\u6444\u5F71\u7684 \u00B7 adv. \u4ECD\u7136, \u66F4, \u9759\u6B62\u5730 \u00B7 conj. \u7136\u800C, \u4F46\u662F","still"],"look":["luk","n. \u4E00\u770B, \u795E\u8272, \u6837\u5B50, \u9762\u5BB9 \u00B7 vi. \u770B, \u6CE8\u610F, \u671D\u7740, \u663E\u5F97 \u00B7 vt. \u6253\u91CF, \u770B\u4E0A\u53BB\u4E0E...\u4E00\u6837, \u4EE5\u773C\u8272(\u6216\u8138\u8272)\u663E\u793A, \u671F\u5F85","look"],"watch":["w\u0252t\u0283","n. \u89C2\u5BDF, \u624B\u8868, \u770B\u5B88, \u5B88\u62A4, \u76D1\u89C6, \u503C\u73ED\u4EBA \u00B7 vt. \u770B, \u6CE8\u89C6, \u7167\u987E, \u770B\u5B88, \u5B88\u62A4, \u76D1\u89C6 \u00B7 vi. \u89C2\u770B, \u6CE8\u89C6, \u5B88\u4FAF","watch"],"building":["\u0027bildi\u014B","n. \u5EFA\u7B51\u7269, \u5EFA\u7B51 \u00B7 [\u6CD5] \u8425\u9020, \u5EFA\u7B51, \u5EFA\u7B51\u7269","building"],"their":["\u00F0\u0454\u04D9","pron. \u4ED6\u4EEC\u7684","their"],"nests":["nest","n. \u5DE2, \u7A9D, \u4F11\u606F\u6240, \u9690\u533F\u5904 \u00B7 vi. \u7B51\u5DE2, \u627E\u9E1F\u5DE2 \u00B7 vt. \u4E3A...\u8BBE\u7A9D, \u4F7F\u5957\u53E0 \u00B7 [\u8BA1] \u5D4C\u5957","nest"],"why":["hwai","adv. \u4E3A\u4EC0\u4E48 \u00B7 n. \u539F\u56E0, \u7406\u7531","why"],"new":["nju:","a. \u65B0\u7684, \u964C\u751F\u7684, \u6700\u8FD1\u7684, \u4E0D\u719F\u6089\u7684 \u00B7 [\u6CD5] \u65B0\u53D1\u73B0\u7684, \u65B0\u7684, \u91CD\u65B0\u5F00\u59CB\u7684","new"],"work":["w\u04D9:k","n. \u5DE5\u4F5C, \u52B3\u52A8, \u804C\u4E1A, \u884C\u4E3A, \u529F, \u4F5C\u54C1, \u6210\u679C, \u4EA7\u54C1, \u5DE5\u7A0B \u00B7 vi. \u5DE5\u4F5C, \u52B3\u52A8, \u505A, \u8FD0\u8F6C, \u8D77\u4F5C\u7528, \u88AB\u52A0\u5DE5 \u00B7 vt. \u4F7F\u5DE5\u4F5C, \u4F7F\u8F6C\u52A8, \u5F00\u52A8, \u4F7F\u7528, \u7ECF\u8425, \u4F7F\u9010\u6E10\u53D8\u5F97, \u9020\u6210","work"],"they":["\u00F0ei","pron. \u4ED6\u4EEC, \u5B83\u4EEC","they"],"blocked":["bl\u0254kt","a. \u5835\u585E\u7684\uFF1B\u88AB\u5C01\u9501\u7684","blocked"],"made":["meid","a. \u4EBA\u5DE5\u5236\u6210\u7684, \u6210\u529F\u7684, \u521B\u9020\u7684 \u00B7 make\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","made"],"easier":["\u0027i:zi\u04D9","a. \u66F4\u7B80\u5355\uFF1B\u8F83\u65E9\u7684\uFF1B\u5BB9\u6613\u4E9B\uFF08easy\u7684\u6BD4\u8F83\u7EA7\u5F62\u5F0F\uFF09","easier"],"see":["si:","vt. \u770B\u89C1, \u67E5\u770B, \u53C2\u89C2, \u6E38\u89C8, \u7406\u89E3, \u77E5\u9053, \u540C\u610F \u00B7 vi. \u770B, \u89C2\u770B, \u6CE8\u610F, \u77E5\u9053, \u8003\u8651 \u00B7 n. \u4E3B\u6559\u7684\u804C\u4F4D","see"],"away":["\u04D9\u0027wei","adv. \u79BB\u53BB","away"],"from":["fr\u0252m","prep. \u4ECE, \u6765\u81EA, \u6839\u636E","from"],"covered":["\u0027k\u028Cv\u04D9d","a. \u9690\u853D\u7740\u7684, \u63A9\u85CF\u7740\u7684, \u6709\u5C4B\u9876\u7684 \u00B7 [\u5EFA] \u6D82\u62B9\u4E86\u7684, \u8986\u76D6\u4E86\u7684, \u63A9\u76D6\u4E86\u7684","covered"],"whole":["h\u04D9ul","n. \u5168\u90E8, \u5168\u4F53, \u6574\u4F53, \u5B8C\u5168\u4E4B\u4F53\u7CFB \u00B7 a. \u6240\u6709\u7684, \u5B8C\u6574\u7684, \u5B8C\u5168\u7684, \u7EAF\u7CB9\u7684","whole"],"what":["hw\u0252t","pron. \u4EC0\u4E48 \u00B7 interj. \u600E\u4E48, \u591A\u4E48 \u00B7 a. \u4EC0\u4E48\u7684 \u00B7 adv. \u5230\u4EC0\u4E48\u7A0B\u5EA6","what"],"do":["du:","v. \u505A, \u8FDB\u884C, \u5B8C\u6210","do"],"find":["faind","vt. \u53D1\u73B0, \u611F\u5230, \u627E\u5230, \u8BA4\u4E3A, \u5F97\u5230 \u00B7 vi. \u88C1\u51B3 \u00B7 n. \u53D1\u73B0 \u00B7 [\u8BA1] \u67E5\u627E; DOS\u5916\u90E8\u547D\u4EE4:\u5728\u6307\u5B9A\u7684\u6587\u4EF6\u6216\u4ECE\u952E\u76D8\u8F93\u5165\u7684\u6587\u672C\u884C\u4E2D \u00B7 \u5BFB\u627E\u6307\u5B9A\u7684\u5B57\u7B26\u4E32, \u5C06\u7B26\u5408\u6761\u4EF6\u7684\u884C\u6216\u884C\u6570\u8F93\u51FA\u5230\u6807\u51C6\u8F93\u51FA\u8BBE\u5907","find"],"whether":["\u0027hwe\u00F0\u04D9","conj. \u662F\u5426, \u4E0D\u8BBA \u00B7 pron. \u4E24\u4E2A\u4E2D\u7684\u54EA\u4E00\u4E2A","whether"],"worked":["w\u04D9:kt","work\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","worked"],"measured":["\u0027me\u0292\u04D9d","a. \u6574\u9F50\u7684, \u614E\u91CD\u7684, \u57FA\u4E8E\u6807\u51C6\u7684","measured"],"every":["\u0027evri","a. \u6BCF\u4E00, \u6240\u6709\u7684","every"],"moved":["","v. \u79FB\u52A8, \u79FB\u52A8\u5230\uFF1B\u611F\u52A8\uFF08move\u7684\u8FC7\u53BB\u5F0F, \u8FC7\u53BB\u5206\u8BCD\uFF09","moved"],"counted":["kaunt","vt. \u8BA1\u7B97, \u89C6\u4E3A \u00B7 vi. \u8BA1\u6570 \u00B7 n. \u8BA1\u7B97, \u5408\u8BA1, \u8BA1\u6570, \u4F2F\u7235 \u00B7 [\u8BA1] \u8BA1\u6570","count"],"tried":["traid","a. \u8BD5\u9A8C\u8FC7\u7684, \u53EF\u9760\u7684 \u00B7 [\u6CD5] \u5DF2\u7ECF\u5BA1\u8BAF\u7684, \u5DF2\u7ECF\u67E5\u9A8C\u7684","tried"],"one":["w\u028Cn","n. \u4E00(\u4E2A) \u00B7 pron. \u4E00, \u4EFB\u4F55\u4EBA \u00B7 num. \u4E00, \u4E00\u4E2A \u00B7 a. \u4E00\u81F4\u7684, \u5B8C\u6574\u7684","one"],"so":["s\u04D9u","adv. \u5982\u6B64, \u5982\u662F, \u5982...\u90A3\u6837 \u00B7 conj. \u6240\u4EE5, \u56E0\u6B64 \u00B7 pron. \u8FD9\u6837","so"],"changed":["","a. \u53D8\u5316\u7684\uFF1B\u6539\u53D8\u7684","changed"],"left":["left","a. \u5DE6\u8FB9\u7684, \u5DE6\u503E\u7684, \u5DE6\u4FA7\u7684, \u5DE6\u6D3E\u7684 \u00B7 adv. \u5728\u5DE6\u9762 \u00B7 n. \u5DE6, \u5DE6\u9762, \u5DE6\u6D3E \u00B7 leave\u7684\u8FC7\u53BB\u5F0F\u548C\u8FC7\u53BB\u5206\u8BCD","left"],"too":["tu:","adv. \u4E5F, \u975E\u5E38, \u592A","too"],"much":["m\u028Ct\u0283","n. \u5927\u91CF, \u8BB8\u591A, \u91CD\u8981\u7684\u4E8B \u00B7 a. \u5F88\u591A\u7684, \u91CD\u8981\u7684 \u00B7 adv. \u591A, \u751A, \u51E0\u4E4E","much"],"unmarked":[".\u028Cn\u0027m\u0251:kt","a. \u672A\u88AB\u6CE8\u610F\u7684, \u65E0\u8BB0\u53F7\u7684, \u65E0\u6807\u5FD7\u7684","unmarked"],"summer":["\u0027s\u028Cm\u04D9","n. \u590F\u5B63, \u5168\u76DB\u65F6\u671F \u00B7 vi. \u907F\u6691, \u8FC7\u590F\u5929 \u00B7 [\u8BA1] \u52A0\u6CD5\u5668","summer"],"was":["w\u0252z","be\u7684\u8FC7\u53BB\u5F0F","was"],"finally":["\u0027fain\u04D9li","adv. \u6700\u540E, \u7EC8\u4E8E","finally"],"here":["hi\u04D9","adv. \u5728\u8FD9\u91CC, \u6B64\u65F6, \u8FD9\u91CC \u00B7 n. \u8FD9\u91CC","here"],"books":["","n. \u4E66\u8BC4\uFF1B\u4E66\u7C4D\uFF08book\u7684\u590D\u6570\uFF09","books"],"arrived":["\u04D9\u0027raiv","vi. \u5230\u8FBE, \u62B5\u8FBE","arrive"],"later":["\u0027leit\u04D9","adv. \u4EE5\u540E, \u968F\u540E","later"],"nest":["nest","n. \u5DE2, \u7A9D, \u4F11\u606F\u6240, \u9690\u533F\u5904 \u00B7 vi. \u7B51\u5DE2, \u627E\u9E1F\u5DE2 \u00B7 vt. \u4E3A...\u8BBE\u7A9D, \u4F7F\u5957\u53E0 \u00B7 [\u8BA1] \u5D4C\u5957","nest"],"rained":["rein","n. \u96E8, \u4E0B\u96E8, \u96E8\u5929 \u00B7 vi. \u4E0B\u96E8 \u00B7 vt. \u4F7F\u5927\u91CF\u843D\u4E0B","rain"],"all":["\u0252:l","a. \u6240\u6709\u7684, \u5168\u90E8\u7684, \u4E00\u5207\u7684 \u00B7 adv. \u5168\u90E8, \u5168\u7136 \u00B7 pron. \u5168\u90E8 \u00B7 n. \u5168\u90E8","all"],"classroom":["\u0027kl\u0251:sru:m","n. \u6559\u5BA4","classroom"],"started":["st\u0251:t","n. \u60CA\u8D77, \u51FA\u53D1, \u5F00\u7AEF, \u8D77\u70B9, \u5403\u60CA, \u6709\u5229\u6761\u4EF6 \u00B7 vi. \u5F00\u59CB, \u51FA\u53D1, \u542F\u52A8, \u8DF3\u8D77, \u5403\u60CA, \u51FA\u73B0, \u677E\u52A8, \u8131\u843D, \u8D77\u4EF7, \u53C2\u8D5B \u00B7 vt. \u4F7F\u60CA\u8D77, \u5F00\u52A8, \u53D1\u52A8, \u542F\u52A8, \u5F00\u59CB, \u521B\u529E, \u63D0\u8BAE,","start"],"reading":["\u0027ri:di\u014B","n. \u9605\u8BFB, \u77E5\u8BC6, \u8BFB\u7269 \u00B7 a. \u9605\u8BFB\u7684","reading"],"quietly":["\u0027kwai\u04D9tli","adv. \u5B89\u9759\u5730, \u6C89\u7740\u5730, \u79D8\u5BC6\u5730","quietly"],"landed":["\u0027l\u00E6ndid","a. \u62E5\u6709\u571F\u5730\u7684, \u6709\u7530\u5730\u7684 \u00B7 [\u6CD5] \u4E0D\u52A8\u4EA7\u7684, \u62E5\u6709\u571F\u5730\u7684, \u5730\u76AE\u7684","landed"],"on":["\u0252n","prep. \u5728...\u4E4B\u4E0A \u00B7 adv. ...\u4E0A\u53BB \u00B7 a. \u6B63\u8D77\u4F5C\u7528\u7684 \u00B7 [\u8BA1] \u6253\u5F00","on"],"branches":["br\u00E6nt\u0283","n. \u6811\u679D, \u652F\u5E97, \u652F\u6D41, \u5206\u90E8 \u00B7 vi. \u5206\u652F, \u51FA\u679D \u00B7 vt. \u5206\u5272, \u7528\u679D\u72B6\u53F6\u8109\u523A\u7EE3\u82B1\u7EB9\u88C5\u9970 \u00B7 [\u8BA1] \u5206\u652F, \u76EE\u5F55\u5206\u652F","branch"],"forget":["f\u04D9\u0027get","vt. \u5FD8\u8BB0, \u5FFD\u7565, \u5FD8 \u00B7 vi. \u5FD8\u8BB0","forget"],"lose":["lu:z","vt. \u9057\u5931, \u635F\u5931, \u4E22\u5931, \u4F7F\u5931\u53BB, \u9519\u8FC7, \u6D6A\u8D39, \u8FF7\u5931, \u4F7F\u8FF7\u8DEF, \u8F93\u53BB, \u4F7F\u6C89\u6EBA\u4E8E \u00B7 vi. \u53D7\u635F\u5931, \u5931\u8D25","lose"],"feed":["fi:d","n. \u9972\u6599, \u4E00\u9910, \u9972\u517B \u00B7 vt. \u5582, \u9972\u517B, \u653E\u7267, \u9760...\u4E3A\u751F \u00B7 vi. \u5403\u4E1C\u897F, \u7528\u9910, \u6D41\u5165 \u00B7 [\u8BA1] \u9001\u7EB8","feed"],"safely":["\u0027seifli","adv. \u5B89\u5168\u5730, \u786E\u5B9E\u5730","safely"],"sadly":["\u0027s\u00E6dli","adv. \u60B2\u75DB\u5730, \u60B2\u60E8\u5730, \u60B2\u4F24\u5730, \u8BF4\u6765\u9057\u61BE","sadly"],"heavily":["\u0027hevili","adv. \u5F88\u91CD\u5730, \u4E25\u91CD\u5730, \u96BE\u4EE5\u5FCD\u53D7\u5730","heavily"],"rarely":["\u0027r\u0454\u04D9li","adv. \u5F88\u5C11\u5730, \u7F55\u6709\u5730","rarely"],"hang":["h\u00E6\u014B","n. \u60AC\u6302, \u8BC0\u7A8D, \u610F\u4E49 \u00B7 vt. \u60AC\u6302, \u9644\u7740, \u88C5\u9970, \u5782\u4E0B, \u8E0C\u8E87, \u7EDE\u6B7B, \u4F7F\u60AC\u800C\u672A\u51B3 \u00B7 vi. \u60AC\u7740, \u5782\u4E0B, \u88AB\u7EDE\u6B7B, \u60AC\u800C\u4E0D\u51B3","hang"],"yesterday":["\u0027jest\u04D9di","n. \u6628\u5929 \u00B7 adv. \u6628\u5929","yesterday"],"is":["iz","be\u7684\u73B0\u5728\u5F0F\u7B2C\u4E09\u4EBA\u79F0 \u00B7 [\u8BA1] \u52A0\u4E0B\u6807\u6B21\u5E8F, \u4FE1\u606F\u7CFB\u7EDF, \u56FD\u9645\u6807\u51C6, \u4E2D\u95F4\u7CFB\u7EDF","is"],"now":["nau","adv. \u73B0\u5728, \u521A\u624D, \u76EE\u524D \u00B7 n. \u73B0\u5728 \u00B7 a. \u73B0\u5728\u7684 \u00B7 conj. \u7531\u4E8E","now"],"easy":["\u0027i:zi","a. \u5BB9\u6613\u7684, \u7F13\u7F13\u7684, \u8212\u9002\u7684, \u4ECE\u5BB9\u7684, \u5BBD\u5BB9\u7684, \u6D41\u7545\u7684, \u968F\u4FBF\u7684, \u81EA\u5728\u7684, \u75B2\u8F6F\u7684 \u00B7 adv. \u5BB9\u6613\u5730, \u6162\u6162\u5730","easy"]},"License":"English-Chinese dictionary subset from https://github.com/skywind3000/ECDICT via npm ecdict 0.0.4. Selected common words, shortened definitions.\r\n\r\nMIT License\r\n\r\nCopyright (c) 2025 Linwei\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\nof this software and associated documentation files (the \u0022Software\u0022), to deal\r\nin the Software without restriction, including without limitation the rights\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\ncopies of the Software, and to permit persons to whom the Software is\r\nfurnished to do so, subject to the following conditions:\r\n\r\nThe above copyright notice and this permission notice shall be included in all\r\ncopies or substantial portions of the Software.\r\n\r\nTHE SOFTWARE IS PROVIDED \u0022AS IS\u0022, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\nSOFTWARE.\r\n\r\n\r\n\r\nMIT License\r\r\n\r\r\nCopyright (c) 2022 Yan\r\r\n\r\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\r\nof this software and associated documentation files (the \u0022Software\u0022), to deal\r\r\nin the Software without restriction, including without limitation the rights\r\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\r\ncopies of the Software, and to permit persons to whom the Software is\r\r\nfurnished to do so, subject to the following conditions:\r\r\n\r\r\nThe above copyright notice and this permission notice shall be included in all\r\r\ncopies or substantial portions of the Software.\r\r\n\r\r\nTHE SOFTWARE IS PROVIDED \u0022AS IS\u0022, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\r\nSOFTWARE.\r\r\n","Originals":[],"Groups":[{"Title":"A  \u00B7  A window for birds","Kind":"\u9605\u8BFB\u7406\u89E3","Section":"","Material":["When the morning sun reached the glass, the trees appeared to grow inside our school library. A blackbird flew straight towards the leaves and hit the window. It soon recovered, but our class wanted to stop it happening again.","At first we put a single paper bird in the middle of the glass. The next day a sparrow flew into the empty space beside it. We needed a different plan.","Our art teacher suggested making curtains out of short, bright threads. We hung them outside, just a hand\u2019s width apart. The curtains kept the windows visible to birds by breaking up the reflection of the trees.","For the next six weeks we kept a record. Not a single bird struck the glass. Inside the library, we could still look out and watch them building their nests."],"Notes":{"Translations":["\u6668\u5149\u7167\u4E0A\u73BB\u7483\u65F6\uFF0C\u6811\u6728\u4EFF\u4F5B\u957F\u5728\u4E86\u5B66\u6821\u56FE\u4E66\u9986\u91CC\u3002\u4E00\u53EA\u4E4C\u9E2B\u5F84\u76F4\u98DE\u5411\u6811\u53F6\uFF0C\u649E\u4E0A\u4E86\u73BB\u7483\u3002\u5B83\u5F88\u5FEB\u6062\u590D\u4E86\uFF0C\u53EF\u6211\u4EEC\u73ED\u60F3\u963B\u6B62\u8FD9\u6837\u7684\u4E8B\u518D\u6B21\u53D1\u751F\u3002","\u8D77\u521D\u6211\u4EEC\u5728\u73BB\u7483\u4E2D\u95F4\u8D34\u4E86\u4E00\u53EA\u7EB8\u9E1F\u3002\u7B2C\u4E8C\u5929\uFF0C\u4E00\u53EA\u9EBB\u96C0\u649E\u4E0A\u4E86\u7EB8\u9E1F\u65C1\u7684\u7A7A\u767D\u5904\u3002\u6211\u4EEC\u5F97\u6362\u4E2A\u529E\u6CD5\u3002","\u7F8E\u672F\u8001\u5E08\u5EFA\u8BAE\u7528\u9C9C\u8273\u7684\u77ED\u7EBF\u505A\u6210\u5E18\u5B50\u3002\u6211\u4EEC\u628A\u7EBF\u6302\u5728\u7A97\u5916\uFF0C\u95F4\u9694\u7EA6\u4E00\u638C\u5BBD\u3002\u5E18\u5B50\u6253\u65AD\u4E86\u6811\u6728\u7684\u5012\u5F71\uFF0C\u8BA9\u9E1F\u513F\u770B\u5F97\u89C1\u7A97\u73BB\u7483\u3002","\u968F\u540E\u7684\u516D\u5468\uFF0C\u6211\u4EEC\u4E00\u76F4\u505A\u8BB0\u5F55\u3002\u6CA1\u6709\u4E00\u53EA\u9E1F\u518D\u649E\u5230\u73BB\u7483\u3002\u6211\u4EEC\u4ECD\u80FD\u4ECE\u56FE\u4E66\u9986\u91CC\u671B\u51FA\u53BB\uFF0C\u770B\u9E1F\u513F\u7B51\u5DE2\u3002"],"Words":[{"Word":"reflection","Context":"\u540D\u8BCD\uFF0C\u6307\u73BB\u7483\u4E0A\u6620\u51FA\u7684\u6811\u5F71\u3002"},{"Word":"visible","Context":"\u5F62\u5BB9\u8BCD\uFF0C\u5728\u8FD9\u91CC\u6307\u9E1F\u80FD\u770B\u89C1\u7A97\u73BB\u7483\u3002"},{"Word":"record","Context":"\u540D\u8BCD\uFF0Ckeep a record \u8868\u793A\u6301\u7EED\u8BB0\u5F55\u89C2\u5BDF\u7ED3\u679C\u3002"},{"Word":"struck","Context":"\u52A8\u8BCD strike \u7684\u8FC7\u53BB\u5F0F\uFF0C\u8FD9\u91CC\u8868\u793A\u649E\u4E0A\u3002"}],"Sentences":[{"Text":"When the morning sun reached the glass, the trees appeared to grow inside our school library.","Structure":"When \u5F15\u5BFC\u65F6\u95F4\u72B6\u8BED\u4ECE\u53E5\uFF0C\u4E3B\u53E5\u4E2D appear \u540E\u63A5\u4E0D\u5B9A\u5F0F\u3002","Subject":"the trees","Predicate":"appeared","Translation":"\u6668\u5149\u7167\u4E0A\u73BB\u7483\u65F6\uFF0C\u6811\u6728\u4EFF\u4F5B\u957F\u5728\u4E86\u5B66\u6821\u56FE\u4E66\u9986\u91CC\u3002"},{"Text":"The curtains kept the windows visible to birds by breaking up the reflection of the trees.","Structure":"keep \u540E\u63A5\u5BBE\u8BED\u548C\u5F62\u5BB9\u8BCD\u8865\u8DB3\u8BED\u3002by \u540E\u63A5\u52A8\u540D\u8BCD\u8BF4\u660E\u5B9E\u73B0\u65B9\u5F0F\u3002","Subject":"The curtains","Predicate":"kept","Translation":"\u5E18\u5B50\u6253\u65AD\u4E86\u6811\u6728\u7684\u5012\u5F71\uFF0C\u4F7F\u9E1F\u513F\u770B\u5F97\u89C1\u7A97\u73BB\u7483\u3002"}],"Questions":[{"Number":"21","Quote":"The curtains kept the windows visible to birds by breaking up the reflection of the trees.","Reason":"visible to birds \u548C\u9009\u9879 B \u91CC\u7684 easier to see \u8868\u8FBE\u76F8\u540C\u610F\u601D\u3002","Elimination":"A \u628A\u9633\u5149\u8BEF\u5F53\u6210\u78B0\u649E\u539F\u56E0\u3002C \u6CA1\u6709\u539F\u6587\u4F9D\u636E\u3002D \u4E0E\u672B\u6BB5\u4ECD\u80FD\u671B\u5411\u7A97\u5916\u7684\u63CF\u8FF0\u4E0D\u7B26\u3002","Tip":"\u5148\u627E\u65B9\u6CD5\u4EA7\u751F\u7684\u6548\u679C\uFF0C\u518D\u6BD4\u8F83\u9009\u9879\u4E2D\u7684\u540C\u4E49\u8868\u8FBE\u3002"},{"Number":"22","Quote":"For the next six weeks we kept a record.","Reason":"six weeks \u548C kept a record \u4E0E A \u5B8C\u5168\u5BF9\u5E94\u3002","Elimination":"B\u3001C \u672A\u63D0\u53CA\u3002D \u628A\u89C2\u5BDF\u9E1F\u513F\u7B51\u5DE2\u8BEF\u89E3\u6210\u7EDF\u8BA1\u9E1F\u5DE2\u3002","Tip":"\u7528\u65F6\u95F4\u77ED\u8BED\u5B9A\u4F4D\uFF0C\u518D\u6838\u5BF9\u52A8\u4F5C\u3002"}]},"Original":null,"Figures":[],"Questions":[{"Number":"21","Stem":"Why did the new curtains work?","Options":["A. They blocked the morning sun.","B. They made the glass easier to see.","C. They kept the birds away from trees.","D. They covered the whole window."],"Answer":"B","Analysis":"\u7B2C\u4E09\u6BB5\u8BF4\u7EC6\u7EBF\u6253\u65AD\u4E86\u6811\u6728\u7684\u5012\u5F71\uFF0C\u4F7F\u9E1F\u80FD\u770B\u89C1\u73BB\u7483\u3002","Guide":"","Images":[],"AnswerImages":[]},{"Number":"22","Stem":"What did the class do to find out whether their plan worked?","Options":["A. They kept a record for six weeks.","B. They measured every window.","C. They moved the trees.","D. They counted the nests."],"Answer":"A","Analysis":"\u672B\u6BB5\u7B2C\u4E00\u53E5\u4EA4\u4EE3\u4E86\u89C2\u5BDF\u65F6\u957F\u4E0E\u8BB0\u5F55\u65B9\u6CD5\u3002","Guide":"","Images":[],"AnswerImages":[]}]},{"Title":"\u4E03\u9009\u4E94","Kind":"\u4E03\u9009\u4E94","Section":"","Material":["We tried one paper bird. ___36___ So we changed our plan."],"Notes":null,"Original":null,"Figures":[],"Questions":[{"Number":"36","Stem":"\u9009\u62E9\u6700\u9002\u5408\u586B\u5165\u7A7A\u767D\u5904\u7684\u53E5\u5B50\u3002","Options":["A. It left too much glass unmarked.","B. Summer was finally here.","C. The books arrived later.","D. The nest was empty.","E. It rained all day.","F. We had a new classroom.","G. We started reading."],"Answer":"A","Analysis":"\u540E\u53E5\u8BF4\u8981\u6539\u53D8\u8BA1\u5212\uFF0C\u7A7A\u683C\u5904\u5E94\u89E3\u91CA\u524D\u4E00\u4E2A\u529E\u6CD5\u7684\u4E0D\u8DB3\u3002","Guide":"","Images":[],"AnswerImages":[]}]},{"Title":"\u5B8C\u5F62\u586B\u7A7A","Kind":"\u5B8C\u5F62\u586B\u7A7A","Section":"\u8BED\u8A00\u8FD0\u7528 \u00B7 \u7B2C\u4E00\u8282","Material":["We stood quietly by the window to ___41___ the birds. One by one they landed ___42___ on the branches."],"Notes":null,"Original":null,"Figures":[],"Questions":[{"Number":"41","Stem":"\u9009\u62E9\u6700\u6070\u5F53\u7684\u52A8\u8BCD\u3002","Options":["A. forget","B. watch","C. lose","D. feed"],"Answer":"B","Analysis":"\u7AD9\u5728\u7A97\u8FB9\u89C2\u5BDF\uFF0C\u4E0E\u4E0B\u53E5\u63CF\u8FF0\u9E1F\u513F\u843D\u5728\u6811\u679D\u4E0A\u76F8\u547C\u5E94\u3002","Guide":"","Images":[],"AnswerImages":[]},{"Number":"42","Stem":"\u9009\u62E9\u6700\u6070\u5F53\u7684\u526F\u8BCD\u3002","Options":["A. safely","B. sadly","C. heavily","D. rarely"],"Answer":"A","Analysis":"\u6B64\u5904\u5F3A\u8C03\u9E1F\u513F\u5E73\u5B89\u843D\u5728\u6811\u679D\u4E0A\u3002","Guide":"","Images":[],"AnswerImages":[]}]},{"Title":"\u8BED\u6CD5\u586B\u7A7A","Kind":"\u8BED\u6CD5\u586B\u7A7A","Section":"\u8BED\u8A00\u8FD0\u7528 \u00B7 \u7B2C\u4E8C\u8282","Material":["The threads ___56___ (hang) outside the library yesterday. The glass is now much ___57___ (easy) for birds to see."],"Notes":null,"Original":null,"Figures":[],"Questions":[{"Number":"56","Stem":"\u6839\u636E\u63D0\u793A\u8BCD\u586B\u5199\u6B63\u786E\u5F62\u5F0F\u3002","Options":[],"Answer":"were hung","Analysis":"yesterday \u63D0\u793A\u8FC7\u53BB\u65F6\u3002\u4E3B\u8BED\u4E3A\u590D\u6570\uFF0C\u4E14\u4E0E hang \u662F\u88AB\u52A8\u5173\u7CFB\u3002","Guide":"","Images":[],"AnswerImages":[]},{"Number":"57","Stem":"\u6839\u636E\u63D0\u793A\u8BCD\u586B\u5199\u6B63\u786E\u5F62\u5F0F\u3002","Options":[],"Answer":"easier","Analysis":"much \u5728\u8FD9\u91CC\u4FEE\u9970\u6BD4\u8F83\u7EA7\u3002","Guide":"","Images":[],"AnswerImages":[]}]}],"Media":{}};
+const el=id=>document.getElementById(id);
+const left=el('left'),right=el('right'),popup=el('popup'),card=el('wordCard');
+const questions=paper.Groups.flatMap((group,gi)=>group.Questions.map(q=>({group,q,gi})));
+let readingPosition=0,index=0,tab=0,open=false,focusOnly=false,groupIndex=-1,allTranslations=false,readKey='',timer;
+const state=Object.assign({stars:[],words:[],sentences:[],notes:{},edits:{},marks:[],choices:{},blanks:{}},JSON.parse(el('annotations').textContent));
+const storageId='lesson-v3:'+location.pathname+':'+hash(JSON.stringify(questions.map(x=>[x.q.Number,x.q.Stem,x.q.Options,x.q.Answer]))+paper.Groups.map(g=>g.Material.join('')).join('')+el('annotations').textContent);
+function hash(s){let h=0;for(let c of s)h=((h<<5)-h+c.codePointAt(0))|0;return h}
+try{const cached=localStorage.getItem(storageId);if(cached)Object.assign(state,JSON.parse(cached))}catch{}
+function annotations(){const {choices,blanks,...notes}=state;return JSON.stringify(notes)}
+function save(){try{localStorage.setItem(storageId,annotations())}catch{notify('当前浏览器不允许自动保存，请点“存批注版”。')}}
+function notify(msg){clearTimeout(timer);el('notice').textContent=msg;el('notice').hidden=false;timer=setTimeout(()=>el('notice').hidden=true,2800)}
+function node(parent,name,text='',cls=''){const n=document.createElement(name);if(cls)n.className=cls;if(text)n.textContent=text;parent.append(n);return n}
+function button(parent,label,fn,cls=''){let b=node(parent,'button',label,cls);b.onclick=fn;return b}
+function groupTitle(g){return g.Section?g.Section+' · '+g.Title:g.Title}
+function current(){return questions[index]}
+function modal(title,d=popup){
+ d.replaceChildren();let head=node(d,'div','','line');node(head,'h2',title,'fill');
+ button(head,'关闭',()=>d.close(),'box print-hide');
+ if(!d.open)d.showModal();d.scrollTop=0;return d
+}
+for(let d of [card,popup,el('zoom')])d.addEventListener('click',e=>{
+ if(e.target===d){let r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}
+});
+function image(parent,id){
+ const img=node(parent,'img');img.src=paper.Media[id];img.alt='试卷插图';
+ img.onclick=()=>{const zoom=modal('试卷插图',el('zoom'));const large=img.cloneNode();zoom.append(large);large.onclick=()=>zoom.close()};
+}
+function stars(){return questions.map((_,i)=>i).filter(i=>!focusOnly||state.stars.includes(i))}
+// 收起上节课答案和学生的临时选择，保留老师的课堂批注。
+state.choices={};state.blanks={};
+// 只在教师明确保存后覆盖本地显示，答案、题号与选项字母不可编辑。
+const pristine=new Map();
+function fieldsFor(i){
+ const {group:g,q,gi}=questions[i];
+ return [
+  ['q'+i,'第 '+q.Number+' 题题干',q,'Stem'],
+  ...q.Options.map((_,j)=>['o'+i+':'+j,'选项 '+String.fromCharCode(65+j),q.Options,j]),
+  ...g.Material.map((_,j)=>['g'+gi+':'+j,'共用材料 · 第 '+(j+1)+' 段',g.Material,j])
+ ]
+}
+function validEdit(name,before,after){
+ if(typeof after!=='string'||(!after.trim()&&before.trim()))return false;
+ if(name[0]==='o'&&before.match(/^[A-H][.．、]/)?.[0]!==after.match(/^[A-H][.．、]/)?.[0])return false;
+ return (before.match(/___\d+___/g)||[]).join() === (after.match(/___\d+___/g)||[]).join()
+}
+for(let i=0;i<questions.length;i++){
+ for(const [name,,obj,key] of fieldsFor(i)){
+  if(pristine.has(name))continue;
+  pristine.set(name,obj[key]);
+  if(validEdit(name,obj[key],state.edits[name]))obj[key]=state.edits[name]
+ }
+}
+el('proofread').onclick=()=>{
+ const d=modal('校对文字');
+ node(d,'p','只修改这份互动课堂。选项字母和空格编号须保留。要同步到 PPT，请在备课资料的 Word 中修正后重新生成。','details minor');
+ const inputs=[];
+ const actions=node(d,'div','','line');
+ const error=node(d,'p','','minor');error.style.color='var(--red)';
+ const commit=()=>{
+  for(const [name,label,obj,key,t] of inputs){
+   if(!validEdit(name,pristine.get(name),t.value.trim())){
+    error.textContent=label+' 的内容为空或编号有变，请检查。';t.focus();d.scrollTop=0;return
+   }
+  }
+  for(const [name,,obj,key,t] of inputs){
+   const value=t.value.trim();
+   if(value!==obj[key]){
+    const anchor=name==='q'+index?['q'+index+':0','stem'+index]:[name];
+    state.marks=state.marks.filter(m=>!anchor.includes(m.anchor));
+    obj[key]=value;
+    if(value===pristine.get(name))delete state.edits[name];else state.edits[name]=value
+   }
+  }
+  selection=null;save();d.close();render(true);notify('已校对。换电脑请用“存批注版”。')
+ };
+ button(actions,'保存校对',commit,'primary');
+ button(actions,'恢复本题与本篇原文',()=>{for(const [name,,,,t] of inputs)t.value=pristine.get(name)},'box');
+ if(paper.Originals?.length)button(actions,'核对原页',()=>el('scans').click(),'box');
+ for(const [name,label,obj,key] of fieldsFor(index)){
+  const box=node(d,'label',label,'edit-field');
+  const t=node(box,'textarea');t.value=obj[key];t.rows=Math.min(9,Math.max(2,Math.ceil(t.value.length/60)));
+  inputs.push([name,label,obj,key,t])
+ }
+ button(d,'保存全部校对',commit,'primary')
+};
+function jump(i){
+ selection=null;
+ if(i<0||i>=questions.length)return;
+ if(focusOnly&&!state.stars.includes(i))focusOnly=false;
+ if(current().gi!==questions[i].gi||standalone(current().group))stopSpeech();
+ else if(!facsimile&&open&&!current().group.Kind)left.scrollTop=readingPosition;
+ index=i;tab=0;open=false;render()
+}
+function move(delta){const ids=stars(),at=ids.indexOf(index);if(at>=0&&ids[at+delta]!=null)jump(ids[at+delta])}
+function answerText(q){
+ const a=q.Answer.trim();if(!/^[A-H]$/.test(a))return a;
+ const option=q.Options.find(s=>s[0]===a);return option||a
+}
+function blankText(q){
+ const answer=answerText(q);
+ return answer!==q.Answer?answer.replace(/^[A-H][.．、]\s*/,''):answer
+}
+function blank(n){
+ const i=questions.findIndex(x=>x.gi===current().gi&&x.q.Number===n);
+ if(i<0)return document.createTextNode('___'+n+'___');
+ const q=questions[i].q,solved=state.blanks[i]&&q.Answer;
+ const b=document.createElement('button');b.className='blank'+(solved?' solved':'');
+ if(index===i)b.classList.add('current');
+ b.textContent=solved?n+' '+blankText(q):n;b.dataset.blank=n;
+ b.title='定位题目，再点一次切换答案';
+ b.onclick=()=>{if(index!==i){jump(i);return}if(q.Answer)toggleAnswer();else notify('未提供参考答案')};return b
+}
+function sentencesOf(t){return (t.match(/[^。！？!?.\n]+(?:[。！？!?.]+|$)/g)||[t]).map(x=>x.trim()).filter(Boolean)}
+function rich(area,text,anchor='',quote=''){
+ if(!text)return;
+ let marks=state.marks.filter(m=>m.anchor===anchor&&anchor);
+ let pos=quote?text.toLowerCase().indexOf(quote.toLowerCase()):-1;
+ const ranges=marks.map(m=>({i:m.start,j:m.end,cls:m.cls}));
+ if(pos>=0)ranges.push({i:pos,j:pos+quote.length,cls:'evidence'});
+ let points=new Set([0,text.length]);
+ ranges.forEach(r=>{points.add(r.i);points.add(r.j)});
+ let sorted=[...points].sort((a,b)=>a-b);
+ for(let n=1;n<sorted.length;n++){
+  let at=sorted[n-1],end=sorted[n],part=text.slice(at,end);
+  const cls=ranges.filter(r=>at>=r.i&&end<=r.j).map(r=>r.cls).join(' ');
+  const wrap=cls?node(area,'span','',cls):area;
+  for(const token of part.split(/(___\d{1,3}___|[a-zA-Z]+(?:['’\-][a-zA-Z]+)*)/g)){
+   if(/^___\d+___$/.test(token))wrap.append(blank(token.slice(3,-3)));
+   else if(/^[a-zA-Z]/.test(token)){
+    const w=node(wrap,'span',token,'word'+(state.words.some(a=>a.word===token.toLowerCase())?' saved':''));
+    w.onclick=e=>{if(!getSelection().isCollapsed)return;
+      const sentence=sentencesOf(text).find(s=>s.includes(token))||text;wordCard(token,sentence,e.clientX,e.clientY)}
+   }else wrap.append(document.createTextNode(token))
+  }
+ }
+}
+function wordCard(raw,sentence,x,y){
+ const word=raw.toLowerCase(),g=current().group,entry=Object.hasOwn(paper.Words,word)?paper.Words[word]:null;
+ const note=g.Notes?.Words.find(w=>w.Word.toLowerCase()===word);
+ const d=modal(raw,card);
+ if(entry?.[0])node(d,'p','/'+entry[0]+'/','dim');
+ if(note){node(d,'h3','本文语境');node(d,'p',note.Context,'details')}
+ node(d,'h3','所在句');node(d,'p',sentence);
+ node(d,'h3',entry&&entry[2]!==word?'词典义 · '+entry[2]:'词典义');
+ node(d,'p',entry?.[1]||'本地词库未收录，可以手动补充。');
+ const old=state.words.find(w=>w.word===word);
+ const edit=node(d,'textarea');edit.placeholder='标记本句中的用法或补充释义';edit.value=old?.note||note?.Context||'';
+ const actions=node(d,'div','','line');
+ button(actions,old?'更新生词':'加入生词本',()=>{
+  state.words=state.words.filter(w=>w.word!==word);state.words.push({word,sentence,note:edit.value,at:index});
+  save();d.close();render(true);notify('已保存到生词本')
+ },'primary');
+ button(actions,'收藏整句',()=>{remember(sentence);d.close()},'box');
+ const rect=d.getBoundingClientRect();
+ d.style.left=Math.max(8,Math.min(innerWidth-rect.width-8,x-60))+'px';
+ d.style.top=Math.max(8,Math.min(innerHeight-rect.height-8,y+15))+'px'
+}
+function remember(text){
+ if(!state.sentences.some(s=>s.text===text))state.sentences.push({text,at:index});
+ save();notify('已收藏，可在“长难句”中练习')
+}
+function locate(g,q){
+ const info=g.Notes?.Questions.find(n=>n.Number===q.Number);
+ if(info?.Quote&&g.Material.some(t=>t.toLowerCase().includes(info.Quote.toLowerCase())))return {quote:info.Quote,label:'原文依据'};
+ const cited=(q.Analysis.match(/[“「『"]([^”」』"]{4,})[”」』"]/g)||[]).map(t=>t.slice(1,-1));
+ const exact=cited.find(c=>g.Material.some(t=>t.includes(c)));if(exact)return {quote:exact,label:'解析引用'};
+ if(!q.Answer)return {};
+ const terms=s=>(s.toLowerCase().match(/[a-z]{4,}|[\u4e00-\u9fff]{2,}/g)||[]).filter(t=>!['which','what','does','that','this','from','following','with','them','their','they','have','were','about'].includes(t));
+ const words=[...new Set(terms(answerText(q)+' '+q.Stem+' '+q.Analysis))];
+ let quote='',best=1;
+ for(let s of g.Material.flatMap(sentencesOf)){
+  let score=words.filter(w=>s.toLowerCase().includes(w)).length;
+  if(score>best){quote=s;best=score}
+ }
+ return {quote,label:quote?'关键词匹配，供核对':''}
+}
+
+function standalone(g){return !g.Material.length&&!g.Figures.length}
+let facsimile=false,readPage=0,readRight=false;
+function showStrip(page,rightHalf=false,top=0){
+ const p=paper.Originals[page];if(!p)return;
+ readPage=page;readRight=rightHalf&&!!p.Split;
+ left.replaceChildren();left.classList.add('facsimile');
+ const row=node(left,'div','','line');row.id='film';
+ const prev=button(row,'上一栏',()=>{
+  if(readRight)showStrip(page);else if(page>0)showStrip(page-1,true)
+ },'box');
+ prev.disabled=!readRight&&page===0;
+ const chooser=node(row,'select');
+ paper.Originals.forEach(({Label},i)=>{let o=node(chooser,'option',Label);o.selected=i===page});
+ chooser.onchange=()=>showStrip(chooser.selectedIndex);
+ node(row,'strong',p.Split?(readRight?'右栏':'左栏'):'整页');
+ const next=button(row,'下一栏',()=>{
+  if(p.Split&&!readRight)showStrip(page,true);else showStrip(page+1)
+ },'box');
+ next.disabled=(!p.Split||readRight)&&page===paper.Originals.length-1;
+ if(!p.Split){prev.textContent='上一页';next.textContent='下一页'}
+ const box=node(left,'div','','paper-strip');
+ const pic=node(box,'img');pic.alt=p.Label;pic.onclick=()=>el('scans').click();
+ const fraction=p.Split?(readRight?1-p.Split:p.Split):1;
+ pic.style.width=100/fraction+'%';pic.style.marginLeft=readRight?(-100*p.Split/fraction)+'%':'0';
+ left.scrollTop=0;
+ pic.onload=()=>{if(pic.isConnected&&top>0)left.scrollTop=Math.max(0,pic.clientHeight*top-50)};
+ pic.src=p.Image
+}
+function paintLeft(g,q,proof,keep){
+ el('paperMode').textContent=facsimile?'文字阅读':'原图阅读';
+ if(facsimile){
+  el('source').textContent='扫描原卷';el('translate').hidden=true;
+  if(!keep||!el('film')){
+   const ref=g.Original;
+   showStrip(ref?.Page??readPage,ref?.Right??false,ref?.Top??0)
+  }
+  return
+ }
+ left.classList.remove('facsimile');
+ const y=left.scrollTop;
+ left.replaceChildren();
+ const only=standalone(g);
+ const contents=only?[q.Stem]:g.Material;
+ const title=only?'第 '+q.Number+' 题':groupTitle(g);
+ node(left,'h1',title);
+ const sectionKey=only?'q'+index:'g'+current().gi;
+ el('source').textContent=only?'题目原文':'阅读原文';
+ el('translate').hidden=only||!g.Notes?.Translations?.some(Boolean);
+ el('translate').textContent=allTranslations?'收起翻译':'全文翻译';
+ for(const f of g.Figures.filter(f=>!f.After))image(left,f.Image);
+ contents.forEach((t,i)=>{
+  const block=node(left,'div','','para');
+  const p=node(block,'p','',/[\u4e00-\u9fff]/.test(t)&&!/[A-Za-z]{4}/.test(t)?'cn':'latin');
+  const key=sectionKey+':'+i;
+  if(!only&&contents.length>1)node(p,'span',String(i+1).padStart(2,'0'),'serial');
+  const text=node(p,'span');text.dataset.anchor=key;
+  rich(text,t,key,proof.quote);
+  const tr=g.Notes?.Translations?.[i];
+  if(tr&&!only){
+   const b=button(block,'本段翻译',()=>{v.hidden=!v.hidden;b.textContent=v.hidden?'本段翻译':'收起翻译'},'trans');
+   const v=node(block,'div',tr,'translation');v.hidden=!allTranslations;
+   if(!v.hidden)b.textContent='收起翻译'
+  }
+  for(const f of g.Figures.filter(f=>f.After===i+1))image(left,f.Image);
+ });
+ if(only)q.Images.forEach(id=>image(left,id));
+ left.scrollTop=keep?y:0
+}
+function answerPanel(g,q,proof){
+ const a=node(right,'div');a.id='answer';a.hidden=!open;
+ if(!open)return;
+ const insight=g.Notes?.Questions.find(n=>n.Number===q.Number);
+ node(a,'h3',q.Answer?'参考答案':'参考讲解');
+ if(q.Answer)node(a,'p',answerText(q));
+ if(proof.label)button(a,'定位 · '+proof.label,()=>{if(facsimile){facsimile=false;render(true)}goEvidence()},'minor box');
+ if(q.Analysis){node(a,'h3','试卷解析');node(a,'p',q.Analysis)}
+ for(const [title,value] of [['正确选项理由',insight?.Reason],['干扰项排除',insight?.Elimination],['解题方法',insight?.Tip],['导语',q.Guide]]){
+  if(value){const d=node(a,'details');d.open=title==='正确选项理由';node(d,'summary',title,'minor');node(d,'p',value)}
+ }
+ q.AnswerImages.forEach(id=>image(a,id))
+}
+function goEvidence(){
+ let target=left.querySelector('[data-blank="'+current().q.Number+'"]')||left.querySelector('.evidence');
+ if(target)target.scrollIntoView({block:'center',behavior:'instant'})
+}
+function drawQuestion(g,q,proof){
+ const only=standalone(g);
+ node(right,'div','第 '+q.Number+' 题'+(state.stars.includes(index)?'　★ 重点':''),'badge');
+ if(!only){
+  const text=node(right,'p');text.dataset.anchor='stem'+index;
+  rich(text,q.Stem,text.dataset.anchor);
+  q.Images.forEach(id=>image(right,id))
+ }else if(!q.Options.length)node(right,'p','请结合左侧题干作答。');
+ for(let [n,option] of q.Options.entries()){
+  const code=option.match(/^([A-H])[.．、 ]/)?.[1]||String.fromCharCode(n+65);
+  const picked=state.choices[index]===code,correct=q.Answer.trim()===code;
+  const btn=button(right,'',()=>{
+   if(picked)delete state.choices[index];else state.choices[index]=code;
+   save();render(true)
+  },'choice box'+(open&&correct?' correct':picked?open&&/^[A-H]$/.test(q.Answer)?' wrong':' selected':''));
+  node(btn,'b',code);node(btn,'span',option.replace(/^[A-H][.．、]\s*/,''));
+  btn.setAttribute('aria-pressed',String(picked))
+ }
+ answerPanel(g,q,proof);
+ if(!(q.Answer||q.Analysis||q.Guide||q.AnswerImages.length))node(right,'p','本题未附参考答案。','minor dim');
+ if(state.notes[index])node(right,'p','课堂笔记 · '+state.notes[index],'details minor')
+}
+function drawStructure(g){
+ node(right,'h3','段落导航');
+ if(!g.Material.length)node(right,'p','本题没有共用阅读材料。');
+ g.Material.forEach((text,i)=>{
+  let b=button(right,(i+1)+'　'+text.slice(0,72)+(text.length>72?'…':''),()=>{if(facsimile){facsimile=false;render(true)}left.querySelectorAll('.para')[i]?.scrollIntoView({block:'center'})},'choice box');
+  b.title='定位原文'
+ });
+ if(g.Notes?.Sentences.length){
+  node(right,'h3','长难句');for(let s of g.Notes.Sentences)sentenceBlock(right,s.Text,s)
+ }
+}
+function drawWords(g){
+ node(right,'h3','重点词汇');
+ const words=new Set(g.Notes?.Words.map(x=>x.Word.toLowerCase())||[]);
+ const counts=new Map();
+ for(let w of (g.Material.concat(current().q.Stem).join(' ').toLowerCase().match(/[a-z]{5,}/g)||[]))
+  if(Object.hasOwn(paper.Words,w))counts.set(w,(counts.get(w)||0)+1);
+ for(let [w] of [...counts].sort((a,b)=>b[1]-a[1]||b[0].length-a[0].length).slice(0,14))words.add(w);
+ if(!words.size)node(right,'p','可直接选中左侧文字添加笔记。');
+ for(let w of words){
+  const block=node(right,'div','','block');
+  let s=g.Material.flatMap(sentencesOf).find(t=>t.toLowerCase().includes(w))||current().q.Stem;
+  button(block,w,e=>wordCard(w,s,e.clientX,e.clientY),'box');
+  node(block,'p',g.Notes?.Words.find(a=>a.Word.toLowerCase()===w)?.Context||paper.Words[w]?.[1]||'','minor')
+ }
+}
+function render(keep=false){
+ const {q,group:g,gi}=current(),same=groupIndex===gi;
+ const proof=open?locate(g,q):{};
+ const pos=right.scrollTop;
+ if(!same){allTranslations=false;if(g.Original)readPage=g.Original.Page}
+ if(!same||standalone(g)||keep||open||left.querySelector('.evidence')||g.Kind)paintLeft(g,q,proof,same&&(keep||!standalone(g)));
+ groupIndex=gi;
+ let bar=el('groups');bar.replaceChildren();
+ paper.Groups.forEach((group,i)=>{
+  const start=questions.findIndex(x=>x.gi===i);
+  const b=button(bar,groupTitle(group)||'材料 '+(i+1),()=>jump(start),i===gi?'on':'');
+  b.title='第 '+group.Questions[0].Number+' 题起';
+  if(i===gi&&(bar.scrollWidth>bar.clientWidth||bar.scrollHeight>bar.clientHeight))b.scrollIntoView({block:'nearest',inline:'nearest'})
+ });
+ bar=el('numbers');bar.replaceChildren();
+ questions.forEach((x,i)=>{
+  if(x.gi!==gi)return;
+  let b=button(bar,x.q.Number,()=>jump(i),(index===i?'on ':'')+(state.stars.includes(i)?'marked':''));
+  if(index===i)b.setAttribute('aria-current','true')
+ });
+ bar.querySelector('.on')?.scrollIntoView({inline:'nearest',block:'nearest'});
+ let tabs=el('tabs');tabs.replaceChildren();
+ ['题目讲评','篇章结构','重点词汇','课堂笔记'].forEach((name,i)=>button(tabs,name,()=>{tab=i;render()},tab===i?'active':''));
+ right.replaceChildren();
+ if(tab===0)drawQuestion(g,q,proof);
+ if(tab===1)drawStructure(g);
+ if(tab===2)drawWords(g);
+ if(tab===3){
+  node(right,'h3','第 '+q.Number+' 题');
+  const t=node(right,'textarea');t.placeholder='记录易错点、板书或课堂追问';t.value=state.notes[index]||'';
+  t.oninput=()=>{state.notes[index]=t.value;save()};
+  node(right,'p','自动保存到当前浏览器。换设备前请点“存批注版”。','minor dim')
+ }
+ el('show').hidden=!(q.Answer||q.Analysis||q.Guide||q.AnswerImages.length);
+ el('show').textContent=open?'收起答案':'查看答案';el('show').setAttribute('aria-expanded',String(open));
+ el('star').textContent=state.stars.includes(index)?'★ 重点':'☆ 重点';
+ el('focus').classList.toggle('active',focusOnly);
+ const order=stars(),at=order.indexOf(index);
+ el('count').textContent=(at+1)+' / '+order.length+' 题';
+ el('prev').disabled=at<=0;el('next').disabled=at>=order.length-1;
+ const fill=el('fillAll');fill.hidden=!left.querySelector('.blank')||!g.Questions.some(a=>a.Answer);
+ fill.textContent=questions.every((x,i)=>x.gi!==gi||!x.q.Answer||state.blanks[i])?'清空回填':'回填本篇';
+ right.scrollTop=keep?pos:0;
+ if(!keep&&!open&&g.Kind)goEvidence()
+}
+function toggleAnswer(){
+ const {group:g,q}=current();
+ if(el('show').hidden)return;
+ if(!open)readingPosition=left.scrollTop;
+ tab=0;open=!open;
+ if(g.Kind)state.blanks[index]=open;
+ save();render(true);
+ if(open){goEvidence();right.scrollTop=Math.max(0,el('answer').offsetTop-right.clientHeight*.40)}
+ else {right.scrollTop=0;if(!facsimile)left.scrollTop=readingPosition}
+}
+el('show').onclick=toggleAnswer;
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1);
+el('star').onclick=()=>{
+ const i=state.stars.indexOf(index);
+ if(i<0)state.stars.push(index);else{state.stars.splice(i,1);focusOnly=false}
+ save();render(true)
+};
+el('focus').onclick=()=>{
+ if(!state.stars.length){notify('先点题号右侧的“☆ 重点”标记题目。');return}
+ focusOnly=!focusOnly;jump(focusOnly?stars()[0]:index)
+};
+el('fillAll').onclick=()=>{
+ const fill=el('fillAll').textContent==='回填本篇';
+ questions.forEach((x,i)=>{if(x.gi===current().gi&&x.q.Answer)state.blanks[i]=fill});
+ if(!fill)open=false;save();render(true)
+};
+el('translate').onclick=()=>{allTranslations=!allTranslations;render(true)};
+function adjust(n){document.documentElement.style.setProperty('--sz',Math.min(90,Math.max(16,parseFloat(getComputedStyle(left).fontSize)+n))+'px')}
+el('larger').onclick=()=>adjust(2);el('smaller').onclick=()=>adjust(-2);
+el('line').onchange=e=>document.documentElement.style.setProperty('--lh',e.target.value);
+el('full').hidden=!document.fullscreenEnabled;
+el('full').onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}catch{notify('请用浏览器全屏快捷键。')}};
+document.onfullscreenchange=()=>el('full').textContent=document.fullscreenElement?'退出全屏':'全屏';
+const grip=el('divider');
+grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
+grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))document.documentElement.style.setProperty('--left',Math.max(30,Math.min(73,100*e.clientX/innerWidth))+'%')};
+function stopSpeech(){if('speechSynthesis'in window)speechSynthesis.cancel();readKey='';el('speak').textContent='朗读'}
+el('speak').onclick=()=>{
+ if(readKey){stopSpeech();return}
+ if(!('speechSynthesis'in window))return notify('当前浏览器不支持朗读。');
+ const g=current().group,t=g.Material.length?g.Material.join(' '):current().q.Stem;
+ const lang=(t.match(/[a-z]/gi)||[]).length>t.length*.4?'en':'zh';
+ const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(lang));
+ if(!v)return notify('未找到本机对应语言的语音包。');
+ const id=readKey=String(Date.now());el('speak').textContent='停止';
+ const task=new SpeechSynthesisUtterance(t);task.lang=v.lang;task.voice=v;task.rate=.9;
+ task.onend=task.onerror=()=>{if(readKey===id)stopSpeech()};speechSynthesis.speak(task)
+};
+if('speechSynthesis'in window)speechSynthesis.getVoices();
+el('paperMode').hidden=el('scans').hidden=!paper.Originals?.length;
+el('paperMode').onclick=()=>{facsimile=!facsimile;selection=null;left.scrollTop=0;render(true);if(open||current().group.Kind)goEvidence()};
+el('scans').onclick=()=>{
+ const d=modal('核对原卷',el('zoom'));let holder=node(d,'div','','line');
+ const viewport=node(d,'div','','scanview'),pic=node(viewport,'img');pic.alt='原卷复核页';
+ let scale=1;
+ function magnify(n){scale=Math.max(1,Math.min(4,n));pic.style.width=scale*100+'%';pic.style.maxWidth='none';pic.style.cursor=scale>1?'zoom-out':'zoom-in'}
+ const showScan=i=>{
+  readPage=i;pic.src=paper.Originals[i].Image;viewport.scrollTop=viewport.scrollLeft=0;
+  [...holder.children].forEach((b,j)=>b.classList.toggle('on',j===i))
+ };
+ paper.Originals.forEach((item,i)=>button(holder,item.Label,()=>showScan(i),'box'));
+ button(holder,'缩小',()=>magnify(scale-.5),'box');button(holder,'放大',()=>magnify(scale+.5),'box');
+ showScan(readPage);magnify(1);
+ pic.onclick=e=>{
+  const x=e.offsetX/pic.offsetWidth,y=e.offsetY/pic.offsetHeight;
+  magnify(scale===1?2:1);
+  viewport.scrollLeft=x*pic.offsetWidth-viewport.clientWidth/2;viewport.scrollTop=y*pic.offsetHeight-viewport.clientHeight/2
+ }
+};
+el('key').onclick=()=>{
+ const d=modal('全卷答案');
+ button(d,'打印答案',()=>window.print(),'box print-hide');
+ let hidden=false;
+ button(d,'隐藏 / 显示',()=>{hidden=!hidden;d.querySelectorAll('.solution').forEach(n=>n.hidden=hidden)},'box print-hide');
+ paper.Groups.forEach((g,i)=>{
+  const block=node(d,'div','','block');node(block,'h3',groupTitle(g));const row=node(block,'div','','line');
+  questions.forEach((x,j)=>{
+   if(x.gi!==i)return;
+   const b=button(row,x.q.Number+'  ',()=>{d.close();jump(j);if(!el('show').hidden)toggleAnswer()},'box');
+   const val=x.q.Answer|| (x.q.AnswerImages.length?'见图':'未提供');
+   node(b,'b',val.length>24?'查看参考作答':val,'solution');
+   if(val.length>24)b.onclick=()=>{d.close();jump(j);toggleAnswer()}
+  })
+ })
+};
+function practice(parent,label,answer){
+ const row=node(parent,'div','','line');node(row,'span',label,'minor');
+ let b=button(row,'________',()=>{b.textContent=b.textContent==='________'?answer:'________'},'box');
+ b.dataset.expected=answer;return b
+}
+function sentenceBlock(parent,text,notes){
+ const block=node(parent,'div','','block');node(block,'p',text);
+ if(notes){
+  for(const [label,answer] of [['句型',notes.Structure],['主语',notes.Subject],['谓语',notes.Predicate],['句意',notes.Translation]])
+   if(answer)practice(block,label,answer)
+ }else{
+  const key=text.match(/\b(?:although|because|when|while|that|which|where|whose|unless|if|as|after|before)\b/i);
+  if(key)practice(block,'找连接词',key[0]);
+  const chunks=text.split(/(?<=[，,;；：])\s*|\s+(?=(?:although|because|when|while|which|where|whose|unless|if)\b)/i).filter(Boolean);
+  if(chunks.length>1)practice(block,'分句参考',chunks.join('  /  '));
+  const word=(text.match(/[a-z]{4,}/gi)||[]).sort((a,b)=>b.length-a.length)[0];
+  if(word)practice(block,text.replace(word,'________'),word);
+  if(!word&&!key)node(block,'p','可在课堂笔记中补充赏析。','minor dim');
+  else node(block,'p','本地断句练习。更完整的主谓分析可在备课时开启深度讲解。','minor dim')
+ }
+ return block
+}
+function showSentences(){
+ const d=modal('长难句分析');
+ button(d,'显示全部',()=>d.querySelectorAll('[data-expected]').forEach(b=>b.textContent=b.dataset.expected),'box print-hide');
+ button(d,'收起全部',()=>d.querySelectorAll('[data-expected]').forEach(b=>b.textContent='________'),'box print-hide');
+ button(d,'打印练习',()=>window.print(),'box print-hide');
+ let data=[...state.sentences];
+ current().group.Notes?.Sentences.forEach(s=>{if(!data.some(x=>x.text===s.Text))data.push({text:s.Text,at:index})});
+ if(!data.length)node(d,'p','在原文点一个词，选择“收藏整句”，或选中句子后点“批注”。','details');
+ for(const item of data){
+  const notes=questions[item.at]?.group.Notes?.Sentences.find(s=>s.Text===item.text);
+  const block=sentenceBlock(d,item.text,notes);
+  if(state.sentences.includes(item))button(block,'取消收藏',()=>{state.sentences=state.sentences.filter(s=>s!==item);save();showSentences()},'minor print-hide')
+ }
+}
+el('sentences').onclick=showSentences;
+function showWords(){
+ const d=modal('生词本 · '+state.words.length+' 词');
+ if(!state.words.length)node(d,'p','点选原文中的英文单词即可查词并收藏。','details');
+ for(const w of state.words){
+  const b=node(d,'div','','block');node(b,'h3',w.word);
+  node(b,'p',w.sentence);node(b,'p',w.note||paper.Words[w.word]?.[1]||'');
+  button(b,'回到原题',()=>{d.close();jump(w.at)},'box print-hide');
+  button(b,'移除',()=>{state.words=state.words.filter(a=>a!==w);save();showWords();render(true)},'print-hide')
+ }
+ const info=node(d,'details');node(info,'summary','离线词典来源');node(info,'p',paper.License,'minor')
+}
+el('words').onclick=showWords;
+el('review').onclick=()=>review('全卷');
+function review(scope){
+ const d=modal('课后检测');const tasks=[];
+ const filters=node(d,'div','','line print-hide');
+ for(const name of ['全卷','本篇','重点题','错题','生词'])button(filters,name,()=>review(name),name===scope?'on':'box');
+ if(scope==='全卷'||scope==='生词')for(let w of state.words)tasks.push([w.sentence.replace(new RegExp('\\b'+w.word.replace(/[^a-z'’\-]/g,'')+'\\b','i'),'________'),w.word,w.note]);
+ questions.forEach(({q},i)=>{
+  if(!q.Answer||q.Answer.length>90||scope==='生词')return;
+  if(scope==='本篇'&&questions[i].gi!==current().gi)return;
+  if(scope==='重点题'&&!state.stars.includes(i))return;
+  if(scope==='错题'&&(!state.choices[i]||!/^[A-H]$/.test(q.Answer)||state.choices[i]===q.Answer))return;
+  const g=questions[i].group,marked=g.Material.find(p=>p.includes('___'+q.Number+'___'));
+  let t=marked?marked.replace('___'+q.Number+'___','________'):q.Stem;
+  tasks.push(['第 '+q.Number+' 题　'+t+(q.Options.length?'\n'+q.Options.join('　'):''),q.Answer,q.Analysis])
+ });
+ if(!tasks.length){node(d,'p','本组暂无可评分的题目。可点选选项作答、标记重点或收藏生词。');return}
+ const progress=node(d,'p','独立作答后，点“核对本次练习”。','dim');
+ const results=[];
+ button(d,'核对本次练习',()=>{
+  let done=0,hits=0;
+  for(const [input,a,status] of results){
+   const t=input.value.trim().toLowerCase();if(!t){status.textContent='';continue}
+   const ok=t===a.trim().toLowerCase();done++;if(ok)hits++;
+   status.textContent=ok?'答对了':'参考答案　'+a;
+   status.style.color=ok?'var(--green)':'var(--red)'
+  }
+  progress.textContent='已作答 '+done+' / '+tasks.length+'　答对 '+hits+' 题，按参考文本核对。'
+ },'primary print-hide');
+ button(d,'打印练习',()=>window.print(),'box print-hide');
+ for(let [text,a,explain] of tasks){
+  const b=node(d,'div','','block');node(b,'p',text);
+  const input=node(b,'input');input.placeholder='填写答案';input.style.padding='.5em';input.style.width='min(100%,25em)';
+  results.push([input,a,node(b,'p')]);let det=node(b,'details');node(det,'summary','查看解析');node(det,'p',a+'  '+(explain||''))
+ }
+};
+
+let selection=null;
+document.addEventListener('selectionchange',()=>{
+ let s=getSelection();if(!s||s.isCollapsed||!s.rangeCount)return;
+ const r=s.getRangeAt(0);let a=r.startContainer;
+ if(a.nodeType===3)a=a.parentElement;
+ const root=a.closest('[data-anchor]');
+ if(!root||!root.contains(r.endContainer))return;
+ const before=document.createRange();before.selectNodeContents(root);before.setEnd(r.startContainer,r.startOffset);
+ selection={anchor:root.dataset.anchor,start:before.toString().length,end:before.toString().length+s.toString().length,text:s.toString(),at:index}
+});
+el('pen').onmousedown=e=>e.preventDefault();
+el('pen').onclick=()=>{
+ const item=selection?.at===index?selection:null;
+ const d=modal('课堂批注');
+ node(d,'p',item?.text||'先在左侧选中文字，再点“批注”可划线、标色或收藏。','details');
+ if(item){
+  for(let [label,cls] of [['高亮','highlight'],['下划线','under']])button(d,label,()=>{
+   if(item.text.includes('___')||[...document.querySelectorAll('[data-anchor]')].some(t=>t.dataset.anchor===item.anchor&&t.querySelector('.blank'))){d.close();notify('含回填空格的段落请使用文字笔记。');return}
+   state.marks.push({...item,cls});save();d.close();selection=null;render(true)
+  },'box');
+  button(d,'收藏句子',()=>{remember(item.text);d.close()},'box')
+ }
+ button(d,'撤销上一笔',()=>{state.marks.pop();save();d.close();render(true)},'box');
+ const t=node(d,'textarea');t.placeholder='给当前题目写一条课堂笔记';t.value=state.notes[index]||'';
+ t.style.marginBlock='1em';
+ button(d,'保存笔记',()=>{state.notes[index]=t.value;save();d.close();tab=0;render(true)},'primary')
+};
+el('save').onclick=()=>{
+ const clone=document.documentElement.cloneNode(true);
+ for(const id of ['left','right','groups','tabs','numbers','popup','wordCard','zoom'])clone.querySelector('#'+id).replaceChildren();
+ const data=clone.querySelector('#annotations');data.textContent=annotations().replace(/</g,'\\u003c');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(['<!doctype html>\n',clone.outerHTML],{type:'text/html;charset=utf-8'}));
+ link.download=(paper.Title||'课堂').replace(/[\\/:*?"<>|]/g,'_').slice(0,75)+'（批注版）.html';
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+};
+document.onkeydown=e=>{
+ if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+ if(e.key==='ArrowRight')move(1);
+ if(e.key==='ArrowLeft')move(-1)
+};
+document.title=paper.Title||'互动讲评';el('course').textContent=document.title;
+const initial=questions.findIndex(x=>x.group.Title!=='听力'&&x.q.Answer);
+index=Math.max(0,initial);
+render();
+</script>
+</body>
+</html>

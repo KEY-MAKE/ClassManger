@@ -59,20 +59,36 @@ public sealed class RollCallService : IRollCallService
                     return null;
                 }
 
-                chosen = available[Random.Shared.Next(available.Count)];
+                // 「仅未点名」：tag=1 的未点到学生优先；全部点完后才轮到 tag=0 的（最后抽）
+                var normal = available.Where(s => s.Tag != 0).ToList();
+                var pool = normal.Count > 0 ? normal : available;
+
+                chosen = pool[Random.Shared.Next(pool.Count)];
                 break;
             }
 
             case RollCallMode.Sequential:
             {
-                var next = _students.FirstOrDefault(s => !_called.Contains(s.Name));
-                chosen = next ?? _students[0];
+                var callable = _students.Where(s => s.Tag != 0).ToList();
+                if (callable.Count == 0)
+                {
+                    return null;
+                }
+
+                var next = callable.FirstOrDefault(s => !_called.Contains(s.Name));
+                chosen = next ?? callable[0];
                 break;
             }
 
             default:
             {
-                chosen = _students[Random.Shared.Next(_students.Count)];
+                var callable = _students.Where(s => s.Tag != 0).ToList();
+                if (callable.Count == 0)
+                {
+                    return null;
+                }
+
+                chosen = callable[Random.Shared.Next(callable.Count)];
                 break;
             }
         }
@@ -95,12 +111,13 @@ public sealed class RollCallService : IRollCallService
     /// <inheritdoc />
     public string NextSequentialName()
     {
-        if (_students.Count == 0)
+        var callable = _students.Where(s => s.Tag != 0).ToList();
+        if (callable.Count == 0)
         {
             return string.Empty;
         }
 
-        var next = _students.FirstOrDefault(s => !_called.Contains(s.Name));
-        return next?.Name ?? _students[0].Name;
+        var next = callable.FirstOrDefault(s => !_called.Contains(s.Name));
+        return (next ?? callable[0]).Name;
     }
 }

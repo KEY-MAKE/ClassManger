@@ -97,7 +97,7 @@ public sealed partial class AboutViewModel : ObservableObject
         "✓ AI 办公（可读写工作区文件）",
     };
 
-    public string CopyrightText => "本软件仅供教学和管理使用，K. 版权所有";
+    public string CopyrightText => "本软件仅供教学和管理使用，© 2026 XEYIRA Studio 版权所有";
 
     // ---------- 检查更新 ----------
 

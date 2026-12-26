@@ -144,6 +144,10 @@ public sealed class ImportService : IImportService
             generated = true;
         }
 
+        // tag 列识别：值为 0 的学生「不可被抽到」（仅点未到时最后才抽），
+        // 其他取值 / 列缺失 / 空单元格一律按 1（可被抽到）处理。
+        var tagColumn = columns.FirstOrDefault(c => string.Equals(c.Trim(), "tag", StringComparison.OrdinalIgnoreCase));
+
         var students = new List<Student>();
         foreach (var row in rowList)
         {
@@ -172,7 +176,13 @@ public sealed class ImportService : IImportService
                 score = 0d;
             }
 
-            students.Add(new Student(name, score));
+            var tag = 1;
+            if (tagColumn is not null && row.TryGetValue(tagColumn, out var rawTag))
+            {
+                tag = ParseTag(rawTag);
+            }
+
+            students.Add(new Student(name, score, tag));
         }
 
         if (students.Count == 0)
@@ -196,6 +206,7 @@ public sealed class ImportService : IImportService
             .ThenBy(s => s.Name, StringComparer.Ordinal)
             .ToList();
 
+        // tag 列只静默读取（暗箱标记）：不弹提示、不影响总人数，仅在抽取时生效。
         return new ImportResult(
             ordered,
             string.Empty,
@@ -204,7 +215,8 @@ public sealed class ImportService : IImportService
             scoreColumn,
             usedFallback,
             generated,
-            nameNotice);
+            nameNotice,
+            TagColumn: tagColumn);
     }
 
     /// <summary>读取文件为行集合（自动处理 CSV 编码与 xlsx）。</summary>
@@ -288,6 +300,34 @@ public sealed class ImportService : IImportService
         catch
         {
             return Encoding.UTF8;
+        }
+    }
+
+    /// <summary>解析 tag 列：0（数字/数字文本）→ 0；其他 / 空 / 解析不了 → 1（默认可抽）。</summary>
+    private static int ParseTag(object? value)
+    {
+        switch (value)
+        {
+            case null:
+                return 1;
+            case double d:
+                return d == 0d ? 0 : 1;
+            case float f:
+                return f == 0f ? 0 : 1;
+            case int i:
+                return i == 0 ? 0 : 1;
+            case long l:
+                return l == 0 ? 0 : 1;
+            case decimal m:
+                return m == 0m ? 0 : 1;
+            default:
+                var text = value.ToString()?.Trim();
+                if (string.IsNullOrEmpty(text))
+                {
+                    return 1;
+                }
+
+                return double.TryParse(text, out var parsed) && parsed == 0d ? 0 : 1;
         }
     }
 

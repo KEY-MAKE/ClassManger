@@ -30,7 +30,7 @@ public class SettingsServiceTests
     {
         var author = AuthorInfo.Default();
 
-        Assert.Equal("K.", author.Name);
+        Assert.Equal("XEYIRA", author.Name);
         Assert.Equal("1.0", author.Version);
         Assert.Equal("2026年1月10日", author.ReleaseDate);
         Assert.Equal("ThatYearSV@outlook.com", author.Email);

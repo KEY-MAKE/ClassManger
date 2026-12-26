@@ -25,4 +25,10 @@ dotnet run --project tools/AiOfficePreview -- --classic --module=seat --small --
 dotnet run --project tools/AiOfficePreview -- --classic --module=photo --capture --exercise
 ```
 
-产物在 `.tmp-ai-preview/classic/`。使用真实页面与控件，课件和图像服务为离线替身；画布 Drop 路由检查不等同于真实鼠标手势的完整人工测试。
+产物在 `.tmp-ai-preview/classic/`。使用真实页面与控件，默认课件和图像服务为离线替身。画布 Drop 路由检查不等同于真实鼠标手势的完整人工测试。
+
+讲评页可追加 `--reading`，用合成 Word 和真实内嵌解析器检查分栏 PPTX、离线网页及备课资料的生成。测试使用独立设置目录并关闭 AI。
+
+```powershell
+dotnet run --project tools/AiOfficePreview -- --classic --module=exam --small --dark --reading --capture --exercise
+```

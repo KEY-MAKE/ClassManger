@@ -150,4 +150,94 @@ public class RollCallServiceTests
         service.Roll();
         Assert.Equal("B", service.NextSequentialName());
     }
+
+    // ===== tag 列：0 = 不可被抽到；「仅未点名」模式下最后才抽 =====
+
+    private static readonly IReadOnlyList<Student> TaggedRoster = new List<Student>
+    {
+        new("A", 100, 1),
+        new("B", 90, 0),
+        new("C", 80, 1),
+    };
+
+    [Fact]
+    public void Tag0_IsSkippedByRandom()
+    {
+        var service = new RollCallService { Mode = RollCallMode.Random };
+        service.LoadRoster(TaggedRoster);
+
+        Assert.False(service.IsAllCalled);
+        Assert.Equal(3, service.State.Total);          // 总人数 = 名单人数，不变
+        Assert.Equal(0, service.State.Called);
+        Assert.Equal(3, service.Students.Count);
+
+        for (var i = 0; i < 100; i++)
+        {
+            var result = service.Roll();
+            Assert.NotNull(result);
+            Assert.NotEqual("B", result!.Student.Name);
+        }
+
+        Assert.Equal(2, service.State.Called);
+        Assert.Equal(1, service.State.Remaining);      // tag=0 的 B 永远未点到
+        Assert.False(service.IsAllCalled);
+    }
+
+    [Fact]
+    public void Tag0_IsSkippedBySequential()
+    {
+        var service = new RollCallService { Mode = RollCallMode.Sequential };
+        service.LoadRoster(TaggedRoster);
+
+        Assert.Equal("A", service.NextSequentialName());
+        Assert.Equal("A", service.Roll()!.Student.Name);
+        Assert.Equal("C", service.Roll()!.Student.Name);
+        Assert.Equal("A", service.Roll()!.Student.Name);
+        Assert.False(service.IsAllCalled);             // tag=0 的 B 永远点不到
+        Assert.Equal(3, service.State.Total);          // 总人数 = 名单人数，不变
+        Assert.Equal(2, service.State.Called);
+        Assert.Equal(1, service.State.Remaining);
+    }
+
+    [Fact]
+    public void Tag0_IsPickedLastInUncalledOnly()
+    {
+        var service = new RollCallService { Mode = RollCallMode.UncalledOnly };
+        service.LoadRoster(TaggedRoster);
+
+        var first = service.Roll()!;
+        var second = service.Roll()!;
+        var third = service.Roll()!;
+
+        Assert.NotEqual("B", first.Student.Name);
+        Assert.NotEqual("B", second.Student.Name);
+        Assert.Equal("B", third.Student.Name);
+        Assert.True(service.IsAllCalled);
+        Assert.Equal(3, service.State.Total);
+        Assert.Null(service.Roll());
+    }
+
+    [Fact]
+    public void AllTag0_RandomAndSequentialReturnNull_UncalledOnlyStillPicks()
+    {
+        var allZero = new List<Student> { new("X", 90, 0), new("Y", 80, 0) };
+
+        var random = new RollCallService { Mode = RollCallMode.Random };
+        random.LoadRoster(allZero);
+        Assert.Null(random.Roll());
+        Assert.False(random.IsAllCalled);
+        Assert.Equal(2, random.State.Total);           // 总人数仍是名单人数
+
+        var seq = new RollCallService { Mode = RollCallMode.Sequential };
+        seq.LoadRoster(allZero);
+        Assert.Null(seq.Roll());
+        Assert.Equal(string.Empty, seq.NextSequentialName());
+
+        var uncalled = new RollCallService { Mode = RollCallMode.UncalledOnly };
+        uncalled.LoadRoster(allZero);
+        Assert.NotNull(uncalled.Roll());
+        Assert.NotNull(uncalled.Roll());
+        Assert.Null(uncalled.Roll());
+        Assert.True(uncalled.IsAllCalled);
+    }
 }

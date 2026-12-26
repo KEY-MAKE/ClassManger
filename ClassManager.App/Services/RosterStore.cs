@@ -46,6 +46,7 @@ public static class RosterStore
                 {
                     Name = s.Name,
                     Score = s.Score,
+                    Tag = s.Tag,
                 }).ToList(),
             };
 
@@ -82,7 +83,7 @@ public static class RosterStore
 
             var students = stored.Students
                 .Where(s => !string.IsNullOrWhiteSpace(s.Name))
-                .Select(s => new Student(s.Name.Trim(), s.Score))
+                .Select(s => new Student(s.Name.Trim(), s.Score, s.Tag ?? 1))
                 .ToList();
 
             if (students.Count == 0)
@@ -140,5 +141,8 @@ public static class RosterStore
         public string Name { get; set; } = string.Empty;
 
         public double Score { get; set; }
+
+        /// <summary>抽签标记（1=可抽，0=不可抽）。旧版快照没有该字段 → null → 按 1 处理。</summary>
+        public int? Tag { get; set; }
     }
 }

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.IO;
 using System.Text;
-using ClassManager.App.Models;
 using ClassManager.App.Services;
 using ClassManager.App.Views;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -25,23 +24,36 @@ public sealed partial class Exam2PptViewModel : ObservableObject
 
     private CancellationTokenSource? _cts;
 
-    public Exam2PptViewModel(IShell shell)
+    public Exam2PptViewModel(IShell shell) : this(shell, new Exam2PptSettingsStore()) { }
+
+    public Exam2PptViewModel(IShell shell, Exam2PptSettingsStore settingsStore)
     {
         _shell = shell;
         _engine = AppServices.Exam2Ppt;
-        _settingsStore = new Exam2PptSettingsStore();
+        _settingsStore = settingsStore;
         _settings = _settingsStore.Load();
         BackgroundImagePath = _settings.BackgroundImagePath;
         UpdateBackgroundText();
+        Subject = Subjects.Contains(_settings.Subject) ? _settings.Subject : "通用";
+        LayoutIndex = _settings.LayoutIndex is 0 or 1 ? _settings.LayoutIndex : 0;
+        _apiStore = new ExamLessonStore(Path.GetDirectoryName(settingsStore.SettingsPath)!);
+        SetProfile(_apiStore.Load());
+        UseAiNormalize = _api != null && _settings.UseAiNormalize;
+        UseAiReview = _api != null && _settings.UseAiReview;
     }
 
-    /// <summary>试题原卷 docx。</summary>
+    /// <summary>试题原卷，支持 Word 和 PDF。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExamName))]
     private string _examPath = string.Empty;
 
-    /// <summary>答案解析 docx。</summary>
+    /// <summary>答案解析，支持 Word 和 PDF。</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AnswerName))]
     private string _answerPath = string.Empty;
+
+    public string ExamName => Path.GetFileName(ExamPath);
+    public string AnswerName => Path.GetFileName(AnswerPath);
 
     /// <summary>参考模板 pptx（可选）。</summary>
     [ObservableProperty]
@@ -112,6 +124,11 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     {
         if (!string.IsNullOrWhiteSpace(value))
         {
+            var name = Path.GetFileNameWithoutExtension(value);
+            var detected = Subjects.Skip(1).FirstOrDefault(name.Contains);
+            if (detected == null && name.Contains("诉讼")) detected = "政治";
+            if (detected != null) Subject = detected;
+            CompletedOutputPath = ScrollFile = "";
             var suggested = SuggestOutputPath(value);
             if (string.IsNullOrWhiteSpace(OutputPath) || LooksLikeSuggested(OutputPath))
             {
@@ -123,7 +140,7 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     [RelayCommand]
     private void BrowseExam()
     {
-        var path = PickDocx("选择试题原卷（Word）", ExamPath);
+        var path = PickPaper("选择试题原卷（Word 或 PDF）", ExamPath);
         if (path is not null)
         {
             ExamPath = path;
@@ -133,7 +150,7 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     [RelayCommand]
     private void BrowseAnswer()
     {
-        var path = PickDocx("选择答案解析（Word）", AnswerPath);
+        var path = PickPaper("选择答案解析（Word 或 PDF）", AnswerPath);
         if (path is not null)
         {
             AnswerPath = path;
@@ -194,15 +211,112 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     [RelayCommand]
     private void ClearTemplate() => TemplatePath = string.Empty;
 
-    /// <summary>
-    /// 生成前先用 AI 按《试卷格式规范》把试卷整理一遍（默认开）。
-    /// <para>
-    /// 课件引擎只认固定写法（题号、选项、答案标记都得是纯文本且格式统一），
-    /// 老师手上的试卷写法五花八门，以前要手动改才能过 —— 现在交给 AI 一次搞定。
-    /// </para>
-    /// </summary>
+
+    public IReadOnlyList<string> Subjects => ExamSubjectCatalog.Names;
+    private readonly ExamLessonStore _apiStore;
+    private ExamLessonProfile? _profile;
+    private ExamLessonApi? _api;
+    private ExamLessonNotes? _notes;
+    private ExamLessonReview? _review;
+    private ExamPreparation _preparation = null!;
+    [ObservableProperty] private bool _deepLesson;
+    [ObservableProperty] private bool _useAiReview;
+    partial void OnUseAiReviewChanged(bool value)
+    {
+        // 开启核对时默认避免重复整理，老师仍可按需重新勾选。
+        if (value) UseAiNormalize = false;
+    }
+    [ObservableProperty] private string _apiSummary = "";
+    [ObservableProperty] private string _lastLogPath = "";
+
+    private void SetProfile(ExamLessonProfile? profile)
+    {
+        _profile = profile;
+        _api = profile == null ? null : new ExamLessonApi(profile);
+        _notes = _api == null ? null : new ExamLessonNotes(_api);
+        _review = _api == null ? null : new ExamLessonReview(_api);
+        // 老师可能先校对 Word 再配置个人 API。沿用同一份底稿，避免再次扫描、丢失手改。
+        _preparation ??= new ExamPreparation(() => _api ?? throw new InvalidOperationException("请先配置课件个人接口。"),
+            () => _review ?? throw new InvalidOperationException("请先配置课件个人接口。"));
+        ApiSummary = profile == null ? "本地生成免费。AI 功能需配置个人接口。" :
+            $"个人模型 · {profile.Model}。"+(_api!.CanSeeImages ? $"识图 · {profile.VisionModel}。" : "未配置识图模型，核对仅处理文字。");
+        if (profile == null) UseAiNormalize = DeepLesson = UseAiReview = false;
+    }
+
+    [RelayCommand]
+    private void ConfigureApi()
+    {
+        if (IsBusy) return;
+        var window = new ExamLessonSettingsWindow(_profile) { Owner = Application.Current?.MainWindow };
+        if (window.ShowDialog() != true) return;
+        try
+        {
+            _apiStore.Save(window.Profile);
+            SetProfile(window.Profile);
+            _shell.ShowToast("讲评课件", _api == null ? "已清除个人接口。" : "个人接口已保存，未发送测试请求。", ControlAppearance.Success);
+        }
+        catch (Exception ex) { _shell.ShowToast("保存失败", ex.Message, ControlAppearance.Caution); }
+    }
+
+    [RelayCommand]
+    private void OpenLessonLog()
+    {
+        if (File.Exists(LastLogPath)) OpenWithShell(LastLogPath);
+        else _shell.SetStatus("生成后可在备课资料中查看日志。");
+    }
+
+    [ObservableProperty] private string _subject = "通用";
+    [ObservableProperty] private int _layoutIndex;
+    [ObservableProperty] private string _materialsFolder = "";
+    [ObservableProperty] private string _scrollFile = "";
+    public bool IsReading => LayoutIndex == 1;
+    public bool IsClassic => !IsReading;
+    public bool HasMaterials => MaterialsFolder.Length > 0;
+    public bool HasScrollFile => ScrollFile.Length > 0;
+    public string AnswerHint => IsReading ? "答案解析（可选）" : "答案解析";
+    public string LayoutHint => IsReading
+        ? "左侧读材料，右侧看题。另存一份可独立滚动的互动课堂。"
+        : "使用经典逐题排版，可在下方设置背景和配色。";
+
+    partial void OnSubjectChanged(string value)
+    {
+        LayoutIndex = value is "语文" or "英语" or "历史" or "地理" or "政治" ? 1 : 0;
+        IsScienceStyle = value is "数学" or "物理" or "化学" or "生物" or "信息技术";
+    }
+
+    partial void OnLayoutIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsReading));
+        OnPropertyChanged(nameof(IsClassic));
+        OnPropertyChanged(nameof(AnswerHint));
+        OnPropertyChanged(nameof(LayoutHint));
+    }
+
+    partial void OnMaterialsFolderChanged(string value) => OnPropertyChanged(nameof(HasMaterials));
+    partial void OnScrollFileChanged(string value) => OnPropertyChanged(nameof(HasScrollFile));
+
+    [RelayCommand] private void OpenMaterials() => OpenWithShell(MaterialsFolder);
+    [RelayCommand] private void OpenScroll() => OpenWithShell(ScrollFile);
+
+    [RelayCommand]
+    private async Task PreviewSampleAsync(string? mode)
+    {
+        try
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "ClassManager", "阅读样板", Guid.NewGuid().ToString("N"));
+            var path = Path.Combine(folder, "阅读讲评样板.pptx");
+            await Task.Run(() => ExamReadingWriter.Write(mode == "html" ? ExamLessonSample.Create() : ExamReadingSample.Create(), new Exam2PptOptions { OutputPath = path }));
+            OpenWithShell(mode == "html" ? ExamReadingWriter.ScrollPath(path) : path);
+        }
+        catch (Exception ex)
+        {
+            _shell.ShowToast("样板预览失败", ex.Message, ControlAppearance.Caution);
+        }
+    }
+
+    /// <summary>仅发送所选学科的分卷规范和段落摘录。</summary>
     [ObservableProperty]
-    private bool _useAiNormalize = true;
+    private bool _useAiNormalize;
 
     /// <summary>
     /// 用理科模板（数学 / 物理 / 化学）。
@@ -282,119 +396,219 @@ public sealed partial class Exam2PptViewModel : ObservableObject
             : $"背景：{Path.GetFileName(BackgroundImagePath)}";
     }
 
-    [RelayCommand]
-    private async Task StartAsync()
-    {
-        if (IsBusy)
-        {
-            return;
-        }
+    private enum Operation { Generate, Review, Preview }
 
-        if (!ValidateInputs(out var error))
+    [RelayCommand] private Task StartAsync() => RunAsync(Operation.Generate);
+    [RelayCommand] private Task PrepareWordAsync() => RunAsync(Operation.Review);
+    [RelayCommand] private Task PreviewStructureAsync() => RunAsync(Operation.Preview);
+
+    private async Task RunAsync(Operation operation)
+    {
+        if (IsBusy) return;
+        if (!ValidateInputs(operation, out var error))
         {
             _shell.ShowToast("无法开始", error, ControlAppearance.Caution);
             return;
         }
 
-        CompletedOutputPath = string.Empty;
+        bool reading = IsReading;
+        var extended = reading && DeepLesson && operation != Operation.Review && ShowAnswerPanel && WriteAnalysis
+            && GenerateMaterial && !string.IsNullOrWhiteSpace(AnswerPath);
+        if ((extended || UseAiNormalize || UseAiReview) && _api == null)
+        {
+            ConfigureApi();
+            if (_api == null) return;
+        }
+        int before = _api?.Calls ?? 0;
+        if (UseAiReview) _review?.BeginRun();
+        long sent = _api?.InputTokens ?? 0, received = _api?.OutputTokens ?? 0;
+        bool preview = operation == Operation.Preview;
+        if (operation == Operation.Generate)
+        {
+            CompletedOutputPath = ScrollFile = "";
+            // 避免自动命名的课件或网页覆盖老师修改过的旧版本。
+            var name = Path.GetFileNameWithoutExtension(OutputPath);
+            var parent = Path.GetDirectoryName(OutputPath)!;
+            for (var i = 2; File.Exists(OutputPath) || (reading && File.Exists(ExamReadingWriter.ScrollPath(OutputPath))); i++)
+                OutputPath = Path.Combine(parent, $"{name} ({i}).pptx");
+        }
+        LastLogPath = "";
         _log.Clear();
-        LogText = string.Empty;
+        LogText = "";
+        AppendLogLines([$"{DateTime.Now:yyyy-MM-dd HH:mm:ss} · {Subject} · {(reading ? "分栏" : "经典")} · {operation}",
+            $"原卷 {Path.GetFileName(ExamPath)}  /  答案 {Path.GetFileName(AnswerPath)}"]);
+        if (reading && DeepLesson && !extended && operation != Operation.Review)
+            AppendLogLines(["深度讲解需要同时包含材料、解析、答案。当前仅使用本地课堂功能。"]);
         ProgressPercent = 3;
-        StageText = "正在准备引擎…";
+        StageText = "准备试卷…";
         IsBusy = true;
-
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-
-        var progress = new Progress<Exam2PptProgress>(p =>
+        var progress = new Progress<string>(message =>
         {
-            ProgressPercent = p.Percent;
-            if (!string.IsNullOrWhiteSpace(p.Message))
-            {
-                StageText = DescribeStage(p.StageIndex, p.Message);
-            }
+            if (_cts?.Token != token || token.IsCancellationRequested) return;
+            AppendLogLines([message]);
+            StageText = message.Length <= 28 ? message : "正在处理试卷，详见日志…";
         });
-
+        var engineProgress = new Progress<Exam2PptProgress>(p =>
+        {
+            if (_cts?.Token != token || token.IsCancellationRequested) return;
+            ProgressPercent = Math.Max(ProgressPercent, 45 + p.Percent * .54);
+            StageText = DescribeStage(p.StageIndex, p.Message);
+        });
+        var scratch = Path.Combine(Path.GetTempPath(), $"cm-lesson-{Guid.NewGuid():N}");
+        int localAttention = 0;
         try
         {
-            // AI 先按规范整理试卷（不改内容，只调格式），否则引擎可能识别不了
-            var examForEngine = ExamPath;
-            var answerForEngine = AnswerPath;
-
-            if (UseAiNormalize)
+            _settings.Subject = Subject;
+            _settings.LayoutIndex = LayoutIndex;
+            _settings.UseAiNormalize = UseAiNormalize;
+            _settings.UseAiReview = UseAiReview;
+            _settingsStore.Save(_settings);
+            var files = await _preparation.PrepareAsync(ExamPath, AnswerPath, OutputPath, Subject, UseAiNormalize, UseAiReview, progress, token);
+            MaterialsFolder = _preparation.Folder;
+            localAttention = _preparation.AttentionCount;
+            token.ThrowIfCancellationRequested();
+            AppendLogLines([files.Exam, files.Answer]);
+            if (operation == Operation.Review)
             {
-                examForEngine = await NormalizeWithAiAsync(ExamPath, "试题原卷", token).ConfigureAwait(true)
-                                ?? ExamPath;
-
-                if (!string.IsNullOrWhiteSpace(AnswerPath))
-                {
-                    answerForEngine = await NormalizeWithAiAsync(AnswerPath, "答案解析", token).ConfigureAwait(true)
-                                      ?? AnswerPath;
-                }
+                ProgressPercent = 100;
+                StageText = "Word 已备好，校对保存后直接生成" +
+                    (localAttention > 0 ? $"，{localAttention} 处文字区域待复核" : "");
+                OpenWithShell(MaterialsFolder);
+                return;
             }
 
+            ProgressPercent = 45;
+            StageText = "正在解析试卷…";
+            Directory.CreateDirectory(scratch);
             var options = new Exam2PptOptions
             {
-                ExamDocxPath = examForEngine,
-                AnswerDocxPath = answerForEngine,
-                OutputPath = OutputPath,
+                ExamDocxPath = files.Exam,
+                AnswerDocxPath = files.Answer,
+                OutputPath = preview ? Path.Combine(scratch, "预览.pptx") : OutputPath,
                 TemplatePath = string.IsNullOrWhiteSpace(TemplatePath) ? null : TemplatePath,
                 BackgroundImagePath = string.IsNullOrWhiteSpace(BackgroundImagePath) ? null : BackgroundImagePath,
                 Style = IsScienceStyle ? "science" : "liberal",
                 SkipMaterial = !GenerateMaterial,
                 SkipGuide = !GenerateGuide,
                 SkipAnalysis = !WriteAnalysis,
-                SkipAnswer = !ShowAnswerPanel,
+                SkipAnswer = !ShowAnswerPanel || files.Answer.Length == 0,
+                DumpJsonPath = preview ? Path.Combine(MaterialsFolder, $"解析结构-{Guid.NewGuid():N}.json") : null
             };
 
-            var result = await _engine.GenerateAsync(options, progress, token).ConfigureAwait(true);
-
-            AppendLogLines(result.LogLines);
-
-            if (result.Ok)
+            Exam2PptResult result;
+            if (reading)
             {
-                CompletedOutputPath = result.OutputPath;
-                ProgressPercent = 100;
-                StageText = $"完成：共 {result.SlideCount} 页";
-
-                var missingNote = result.MissingQuestions.Count > 0
-                    ? $"，{result.MissingQuestions.Count} 题未匹配到答案/解析"
-                    : string.Empty;
-
-                _shell.SetStatus($"讲评课件已生成：{Path.GetFileName(result.OutputPath)}");
-                _shell.ShowToast(
-                    "生成成功",
-                    $"共 {result.SlideCount} 页幻灯片{missingNote}",
-                    ControlAppearance.Success);
-
-                if (OpenAfterDone && File.Exists(result.OutputPath))
+                var parsed = await new ExamReadingParser(_engine).ParseAsync(files.Exam, files.Answer, scratch, progress, token);
+                parsed = parsed with { Subject = Subject, ReviewDirectory = _preparation.ExamReviewDirectory };
+                localAttention += await ExamContentAudit.VerifyAsync(files.Exam, parsed, MaterialsFolder, progress, token);
+                if (UseAiReview)
                 {
-                    OpenWithShell(result.OutputPath);
+                    StageText = "核对课件内容…";
+                    await _review!.VerifyOutputAsync(files.Exam, parsed, MaterialsFolder, progress, token);
                 }
+                int previous = 0;
+                foreach (var group in parsed.Groups)
+                {
+                    var summary = string.Join("、", group.Questions.Select(q => q.Number));
+                    AppendLogLines([$"{group.Title} · {group.Questions.Count} 题（{summary}）"]);
+                    foreach (var q in group.Questions)
+                    {
+                        if (int.TryParse(q.Number, out int number))
+                        {
+                            if (previous > 0 && number > previous + 1)
+                                AppendLogLines([$"题号从 {previous} 跳到 {number}，请核对是否有漏题。"]);
+                            previous = number;
+                        }
+                        int expected = group.Kind == "七选五" ? 7 : group.Kind == "完形填空" ? 4 : 0;
+                        if ((expected > 0 && q.Options.Count != expected) || q.Options.Count == 1 ||
+                            q.Options.Select(o => o.FirstOrDefault()).Distinct().Count() < q.Options.Count ||
+                            (q.Answer is [>= 'A' and <= 'H'] && q.Options.Count > 0 && !q.Options.Any(o => o.StartsWith(q.Answer))))
+                            AppendLogLines([$"请核对第 {q.Number} 题选项，可能有合并或重复。"]);
+                        if (!options.SkipAnswer && string.IsNullOrWhiteSpace(q.Answer) && q.AnswerImages.Count == 0)
+                            AppendLogLines([$"第 {q.Number} 题没有匹配到参考答案。"]);
+                    }
+                }
+                if (extended)
+                {
+                    StageText = "准备课堂讲解…";
+                    parsed = await _notes!.EnrichAsync(parsed, Subject, progress, token);
+                }
+                ProgressPercent = 75;
+                StageText = "排版阅读课件…";
+                result = await Task.Run(() => ExamReadingWriter.Write(parsed, options, token), token);
             }
             else
             {
-                var engineNotReady = _engine.LastEngineError;
-                var message = string.IsNullOrWhiteSpace(engineNotReady) ? result.Message : engineNotReady;
-                StageText = "生成失败";
-                _shell.SetStatus("讲评课件生成失败");
-                _shell.ShowToast("生成失败", message, ControlAppearance.Danger);
-                AppendLogLines(new[] { string.Empty, $"[失败] {message}" });
+                var checkedPaper = await new ExamReadingParser(_engine).ParseAsync(files.Exam, files.Answer, scratch, progress, token, classic: true);
+                localAttention += await ExamContentAudit.VerifyAsync(files.Exam, checkedPaper, MaterialsFolder, progress, token);
+                if (UseAiReview)
+                {
+                    await _review!.VerifyOutputAsync(files.Exam, checkedPaper, MaterialsFolder, progress, token);
+                }
+                result = await _engine.GenerateAsync(options, engineProgress, token);
             }
+            token.ThrowIfCancellationRequested();
+            if (!preview || !reading) AppendLogLines(result.LogLines);
+            if (!result.Ok)
+                throw new InvalidOperationException(_engine.LastEngineError ?? result.Message);
+            ProgressPercent = 100;
+            if (preview)
+            {
+                var previewPath = options.DumpJsonPath!;
+                if (reading)
+                {
+                    previewPath = Path.ChangeExtension(previewPath, ".html");
+                    File.Move(ExamReadingWriter.ScrollPath(result.OutputPath), previewPath);
+                }
+                if (!File.Exists(previewPath)) throw new InvalidDataException("未生成预览文件。");
+                StageText = "预览已存入备课资料" + (localAttention > 0 ? $"，{localAttention} 处待复核" : "");
+                OpenWithShell(previewPath);
+                return;
+            }
+            CompletedOutputPath = result.OutputPath;
+            if (reading) ScrollFile = ExamReadingWriter.ScrollPath(result.OutputPath);
+            StageText = $"已生成 {result.SlideCount} 页" + (reading ? "（含隐藏页）" : "");
+            int attention = localAttention + (UseAiReview ? _review!.AttentionCount : 0);
+            if (attention > 0)
+                StageText += $"，{attention} 处待复核";
+            if (result.MissingQuestions.Count > 0)
+                AppendLogLines(["未匹配到答案的题号：" + string.Join("、", result.MissingQuestions)]);
+            _shell.SetStatus($"讲评课件已生成：{Path.GetFileName(result.OutputPath)}");
+            _shell.ShowToast("生成成功", StageText + (result.MissingQuestions.Count > 0
+                ? $"，{result.MissingQuestions.Count} 题缺少答案" : ""),
+                attention > 0 ? ControlAppearance.Caution : ControlAppearance.Success);
+            if (OpenAfterDone) OpenWithShell(result.OutputPath);
         }
         catch (OperationCanceledException)
         {
             StageText = "已取消";
-            AppendLogLines(new[] { "[已取消] 用户中断了生成。" });
+            AppendLogLines(["已取消，已完成的 Word 保留在备课资料中。"]);
         }
         catch (Exception ex)
         {
-            StageText = "生成失败";
-            AppendLogLines(new[] { string.Empty, $"[异常] {ex.Message}" });
-            _shell.ShowToast("生成失败", ex.Message, ControlAppearance.Danger);
+            StageText = "处理失败，请查看日志";
+            AppendLogLines(["[失败] " + ex.Message]);
+            _shell.ShowToast("处理失败", ex.Message, ControlAppearance.Danger);
         }
         finally
         {
+            if (Directory.Exists(_preparation.Folder))
+            {
+                MaterialsFolder = _preparation.Folder;
+                AppendLogLines([StageText, _api == null || _api.Calls == before ? "本次没有调用 AI。"
+                    : $"个人接口 {_api.Calls - before} 次，服务报告输入 {_api.InputTokens - sent}、输出 {_api.OutputTokens - received} tokens。"]);
+                try
+                {
+                    var log = Path.Combine(MaterialsFolder, $"讲评-{DateTime.Now:yyyyMMdd-HHmmss-fff}.log");
+                    File.WriteAllText(log, LogText, Encoding.UTF8);
+                    LastLogPath = log;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { AppendLogLines(["未能保存日志，可点击复制日志。"]); }
+            }
+            try { if (Directory.Exists(scratch)) Directory.Delete(scratch, true); } catch (IOException) { }
             IsBusy = false;
             _cts?.Dispose();
             _cts = null;
@@ -422,195 +636,103 @@ public sealed partial class Exam2PptViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task PreviewStructureAsync()
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        if (!ValidateInputs(out var error))
-        {
-            _shell.ShowToast("无法预览", error, ControlAppearance.Caution);
-            return;
-        }
-
-        IsBusy = true;
-        _log.Clear();
-        LogText = string.Empty;
-        StageText = "正在解析结构…";
-
-        var jsonPath = Path.Combine(Path.GetTempPath(), $"cm_exam2ppt_{Guid.NewGuid():N}.json");
-        var tempPptx = Path.Combine(Path.GetTempPath(), $"cm_exam2ppt_{Guid.NewGuid():N}.pptx");
-
-        try
-        {
-            var options = new Exam2PptOptions
-            {
-                ExamDocxPath = ExamPath,
-                AnswerDocxPath = AnswerPath,
-                OutputPath = tempPptx,
-                TemplatePath = string.IsNullOrWhiteSpace(TemplatePath) ? null : TemplatePath,
-                BackgroundImagePath = string.IsNullOrWhiteSpace(BackgroundImagePath) ? null : BackgroundImagePath,
-                SkipMaterial = !GenerateMaterial,
-                SkipGuide = !GenerateGuide,
-                SkipAnalysis = !WriteAnalysis,
-                SkipAnswer = !ShowAnswerPanel,
-                DumpJsonPath = jsonPath,
-            };
-
-            var result = await _engine.GenerateAsync(options, null, CancellationToken.None).ConfigureAwait(true);
-            AppendLogLines(result.LogLines);
-
-            if (result.Ok && File.Exists(jsonPath))
-            {
-                StageText = "解析结构已导出";
-                OpenWithShell(jsonPath);
-                _shell.ShowToast("预览", "已用默认程序打开解析结构 JSON。", ControlAppearance.Info);
-            }
-            else
-            {
-                StageText = "预览失败";
-                _shell.ShowToast("预览失败", result.Message, ControlAppearance.Danger);
-            }
-        }
-        catch (Exception ex)
-        {
-            StageText = "预览失败";
-            _shell.ShowToast("预览失败", ex.Message, ControlAppearance.Danger);
-        }
-        finally
-        {
-            TryDelete(tempPptx);
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ShowHelpAsync()
+    private void ShowHelp()
     {
         try
         {
-            if (!await _engine.EnsureEngineAsync(null, CancellationToken.None).ConfigureAwait(true))
-            {
-                _shell.ShowToast("提示", _engine.LastEngineError ?? "引擎未就绪", ControlAppearance.Caution);
-                return;
-            }
+            var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "ClassManager", "讲评说明"));
+            var path = Path.Combine(folder.FullName, "讲评课件与学科规范.txt");
+            File.WriteAllText(path, $"""
+                讲评课件 · {Subject}
 
-            var helpPath = Path.Combine(_engine.EngineRoot, "使用说明.txt");
-            if (File.Exists(helpPath))
-            {
-                OpenWithShell(helpPath);
-                return;
-            }
+                1. 原卷、答案可分别使用 PDF 或 .docx。扫描件在本机识别，首次缺少组件时需要联网下载。
+                2. AI 整理、核对和深度讲解只用个人接口。AI 核对会对照原卷与课件内容，识图模型还接收扫描原页和题图。按服务商标准计费。
+                3. 在个人 API 中填写识图模型后，启用“AI 核对与去杂图”可自动去除纯密封线、姓名栏及扫描广告。未配置识图模型时只核对文字结构。原稿保留，记录在备课资料中。
+                4. 点“先整理 Word”，核对题号、公式、图表及原页。保存整理稿后直接生成，不要重新导入未改动的原卷。
+                5. 经典版使用自选背景和配色。分栏版可以不导入答案，随 PPTX 附带同名离线网页。
+                6. 放映时点“下一段”翻材料，“下页”翻题图或长题干，方向键切换题目。网页可用滚轮、调整字号、点击图片放大。
+                7. 分享给学生前请取消“包含答案”，隐藏页和网页里的答案都可以被查看。
 
-            var specPath = Path.Combine(_engine.EngineRoot, "试卷格式规范.md");
-            if (File.Exists(specPath))
-            {
-                OpenWithShell(specPath);
-                return;
-            }
+                原卷规范
 
-            _shell.ShowToast("提示", "未找到使用说明文件。", ControlAppearance.Caution);
+                {ExamSubjectCatalog.ReadSpec(Subject, false)}
+
+                答案规范
+
+                {ExamSubjectCatalog.ReadSpec(Subject, true)}
+                """, Encoding.UTF8);
+            OpenWithShell(path);
         }
         catch (Exception ex)
         {
-            _shell.ShowToast("提示", ex.Message, ControlAppearance.Caution);
+            _shell.ShowToast("打开说明失败", ex.Message, ControlAppearance.Caution);
         }
     }
 
-    /// <summary>接收页面拖入的文件，按扩展名自动分配角色。</summary>
+    internal static bool PaperFile(string path) => path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)
+        || path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
     public void ApplyDroppedFiles(IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0)
+        if (IsBusy) return;
+        var documents = paths.Where(PaperFile).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        bool IsKey(string path)
         {
-            return;
+            var name = Path.GetFileNameWithoutExtension(path);
+            return name.Contains("答案") || name.Contains("解析") || name.Contains("answer", StringComparison.OrdinalIgnoreCase);
         }
-
-        var docx = paths.Where(p => p.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)).ToList();
-        var pptx = paths.FirstOrDefault(p => p.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase));
-
-        // 两份 docx：先按文件名关键词猜角色，猜不出来就按拖入顺序
-        foreach (var path in docx)
+        if (documents.Count >= 2)
         {
-            var name = Path.GetFileName(path);
-            var looksLikeAnswer = name.Contains("答案", StringComparison.Ordinal)
-                                  || name.Contains("解析", StringComparison.Ordinal);
-
-            if (looksLikeAnswer)
-            {
-                AnswerPath = path;
-            }
-            else if (string.IsNullOrWhiteSpace(ExamPath))
-            {
-                ExamPath = path;
-            }
-            else if (string.IsNullOrWhiteSpace(AnswerPath))
-            {
-                AnswerPath = path;
-            }
+            AnswerPath = documents.FirstOrDefault(IsKey) ?? documents[1];
+            ExamPath = documents.First(p => p != AnswerPath);
         }
-
-        if (string.IsNullOrWhiteSpace(ExamPath) && docx.Count > 0)
+        else if (documents.Count == 1)
         {
-            ExamPath = docx[0];
+            var file = documents[0];
+            if (IsKey(file) || (ExamPath != "" && AnswerPath == "" && !Path.GetFileName(file).Contains("原卷")))
+                AnswerPath = file;
+            else ExamPath = file;
         }
-
-        if (string.IsNullOrWhiteSpace(AnswerPath) && docx.Count > 1)
+        var template = paths.FirstOrDefault(p => p.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase));
+        if (template != null)
         {
-            AnswerPath = docx[1];
-        }
-
-        if (!string.IsNullOrWhiteSpace(pptx))
-        {
-            TemplatePath = pptx;
+            TemplatePath = template;
+            LayoutIndex = 0;
         }
     }
 
-    private bool ValidateInputs(out string error)
+    private bool ValidateInputs(Operation operation, out string error)
     {
-        if (string.IsNullOrWhiteSpace(ExamPath) || !File.Exists(ExamPath))
+        if (!File.Exists(ExamPath) || !PaperFile(ExamPath))
         {
-            error = "请选择试题原卷（.docx）。";
+            error = "请选择试题原卷（Word 或 PDF）。";
             return false;
         }
-
-        if (string.IsNullOrWhiteSpace(AnswerPath) || !File.Exists(AnswerPath))
+        if ((operation != Operation.Review && !IsReading && string.IsNullOrWhiteSpace(AnswerPath))
+            || (AnswerPath.Length != 0 && (!File.Exists(AnswerPath) || !PaperFile(AnswerPath))))
         {
-            error = "请选择答案解析（.docx）。";
+            error = "请选择答案解析（Word 或 PDF）。";
             return false;
         }
-
-        if (!string.IsNullOrWhiteSpace(TemplatePath) && !File.Exists(TemplatePath))
+        if (operation != Operation.Review && IsClassic && TemplatePath.Length != 0 && !File.Exists(TemplatePath))
         {
             error = "参考模板文件不存在。";
             return false;
         }
-
-        if (string.IsNullOrWhiteSpace(OutputPath))
+        if (!OutputPath.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase))
         {
-            error = "请指定输出位置。";
+            error = "请指定 .pptx 输出位置。";
             return false;
         }
-
         var dir = Path.GetDirectoryName(OutputPath);
         if (string.IsNullOrWhiteSpace(dir))
         {
             error = "输出路径缺少目录。";
             return false;
         }
-
-        try
-        {
-            Directory.CreateDirectory(dir);
-        }
-        catch (Exception ex)
-        {
-            error = $"输出目录不可写：{ex.Message}";
-            return false;
-        }
-
-        error = string.Empty;
+        try { Directory.CreateDirectory(dir); }
+        catch (Exception ex) { error = $"输出目录不可写：{ex.Message}"; return false; }
+        error = "";
         return true;
     }
 
@@ -644,139 +766,6 @@ public sealed partial class Exam2PptViewModel : ObservableObject
         };
     }
 
-    /// <summary>
-    /// 用 AI 把试卷整理成引擎认识的格式。失败返回 null（调用方继续用原文件）。
-    /// </summary>
-    private async Task<string?> NormalizeWithAiAsync(string docxPath, string label, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(docxPath) || !File.Exists(docxPath))
-        {
-            return null;
-        }
-
-        try
-        {
-            StageText = $"正在用 AI 整理{label}…";
-            AppendLogLines(new[] { $"[AI] 开始按规范整理{label}…" });
-
-            var read = AiDocumentReader.Read(docxPath);
-
-            if (!read.Ok || string.IsNullOrWhiteSpace(read.Text))
-            {
-                AppendLogLines(new[] { $"[AI] 读不出{label}正文，跳过整理，继续用原文件" });
-                return null;
-            }
-
-            var spec = ReadEmbeddedSpec();
-            var history = new List<AiMessage>
-            {
-                new() { Role = "user", Content = BuildNormalizePrompt(label, read.Text, spec) },
-            };
-
-            var reply = await AppServices.Ai
-                .CompleteAsync(history, Array.Empty<AiToolSpec>(), null, ct)
-                .ConfigureAwait(true);
-
-            if (!reply.Ok || string.IsNullOrWhiteSpace(reply.Content))
-            {
-                AppendLogLines(new[]
-                {
-                    $"[AI] {label}整理没有结果（{reply.Error ?? "模型返回空"}），继续用原文件",
-                });
-
-                return null;
-            }
-
-            if (!await _engine.EnsureEngineAsync(null, ct).ConfigureAwait(true))
-            {
-                AppendLogLines(new[] { "[AI] 文档引擎不可用，跳过整理" });
-                return null;
-            }
-
-            var temp = Path.Combine(Path.GetTempPath(), $"cm-norm-{Guid.NewGuid():N}.docx");
-            await OfficeWriter
-                .WriteDocxAsync(_engine.EngineRoot, reply.Content, temp, ct)
-                .ConfigureAwait(true);
-
-            if (!File.Exists(temp))
-            {
-                AppendLogLines(new[] { $"[AI] {label}整理结果写文件失败，继续用原文件" });
-                return null;
-            }
-
-            AppendLogLines(new[] { $"[AI] {label}已按规范整理完成" });
-            return temp;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            AppendLogLines(new[] { $"[AI] {label}整理出错：{ex.Message}，继续用原文件" });
-            return null;
-        }
-    }
-
-    /// <summary>从嵌入资源里读《试卷格式规范.md》（不依赖 AI 办公页有没有释放过）。</summary>
-    private static string ReadEmbeddedSpec()
-    {
-        try
-        {
-            var assembly = typeof(Exam2PptViewModel).Assembly;
-
-            var name = assembly.GetManifestResourceNames()
-                .FirstOrDefault(n => n.EndsWith("ai.exam-spec.md", StringComparison.OrdinalIgnoreCase));
-
-            if (name is null)
-            {
-                return string.Empty;
-            }
-
-            using var stream = assembly.GetManifestResourceStream(name);
-
-            if (stream is null)
-            {
-                return string.Empty;
-            }
-
-            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
-            return reader.ReadToEnd();
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
-
-    /// <summary>整理提示词：只改格式，不动内容。</summary>
-    private static string BuildNormalizePrompt(string label, string text, string spec)
-    {
-        var sb = new System.Text.StringBuilder();
-
-        sb.AppendLine($"你是试卷格式整理助手。下面是一份{label}的正文，");
-        sb.AppendLine("请按《试卷格式规范》改写，让它能被自动排版程序正确识别。");
-        sb.AppendLine();
-        sb.AppendLine("**最重要的规则**：");
-        sb.AppendLine("- 只调整格式，**内容一个字都不能改**：题目文字、数字、选项、答案保持原样；");
-        sb.AppendLine("- 不要增删题目，不要改答案，不要补充解析；");
-        sb.AppendLine("- 用 Markdown 输出：大题用 `## `，小题一段，选项用 `- `；");
-        sb.AppendLine("- 只输出整理后的正文，不要解释。");
-        sb.AppendLine();
-
-        if (!string.IsNullOrWhiteSpace(spec))
-        {
-            sb.AppendLine("以下是必须遵守的《试卷格式规范》：");
-            sb.AppendLine(spec.Length > 20000 ? spec[..20000] + "\n…（规范后略）" : spec);
-            sb.AppendLine();
-        }
-
-        sb.AppendLine($"===== {label}原文 =====");
-        sb.AppendLine(text.Length > 24000 ? text[..24000] + "\n…（后略）" : text);
-
-        return sb.ToString();
-    }
-
     private void AppendLogLines(IReadOnlyList<string> lines)
     {
         if (lines.Count == 0)
@@ -792,12 +781,12 @@ public sealed partial class Exam2PptViewModel : ObservableObject
         LogText = _log.ToString();
     }
 
-    private static string? PickDocx(string title, string current)
+    private static string? PickPaper(string title, string current)
     {
         var dialog = new OpenFileDialog
         {
             Title = title,
-            Filter = "Word 文档 (*.docx)|*.docx",
+            Filter = "试卷文件 (*.docx;*.pdf)|*.docx;*.pdf|Word 文档 (*.docx)|*.docx|PDF 文件 (*.pdf)|*.pdf",
         };
 
         var dir = Path.GetDirectoryName(current);
@@ -818,21 +807,6 @@ public sealed partial class Exam2PptViewModel : ObservableObject
         catch
         {
             // 忽略：打开失败不影响主流程
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 忽略
         }
     }
 }

@@ -135,20 +135,20 @@
             </Ellipse>
 
             <!-- 主体：白色圆底 + 应用图标。
-                 Class.png 是 256×256 的环形徽章，直接铺满 60px 会糊成一团红，
+                 FloatingBallMark.png 是橙色五瓣花，铺满 60px 会太大，
                  垫一层白底把图标缩到 52px，看起来才像个干净的图标按钮。 -->
             <Ellipse Width="62" Height="62" Fill="#FFFFFF" />
 
             <Image x:Name="BallBody"
                    Width="52" Height="52"
-                   Source="pack://application:,,,/Assets/Class.png"
+                   Source="pack://application:,,,/Assets/FloatingBallMark.png"
                    RenderOptions.BitmapScalingMode="HighQuality" />
 
             <!-- 内容：图标 / 学生名字 -->
             <Grid Width="60" Height="60">
                 <Image x:Name="BallIcon"
                        Width="26" Height="26"
-                       Source="pack://application:,,,/Assets/Class.png"
+                       Source="pack://application:,,,/Assets/FloatingBallMark.png"
                        RenderOptions.BitmapScalingMode="HighQuality"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />

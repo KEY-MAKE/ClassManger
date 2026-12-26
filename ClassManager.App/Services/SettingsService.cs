@@ -55,6 +55,13 @@ public sealed class SettingsService : ISettingsService
                 Current.Theme = ThemePreference.Light;
                 Save();
             }
+
+            // 迁移：作者/版权改署 XEYIRA（Studio）。老配置里默认的 K. 一次性改成 XEYIRA。
+            if (Current.Author is not null && string.Equals(Current.Author.Name, "K.", StringComparison.Ordinal))
+            {
+                Current.Author.Name = "XEYIRA";
+                Save();
+            }
         }
         catch
         {

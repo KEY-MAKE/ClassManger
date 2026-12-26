@@ -333,6 +333,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         _shell = shell;
         _chat = chat;
         _store = store;
+        AppServices.AiModelsRefreshed += OnAiModelsRefreshed;
         InitializeExperience();
 
         _settings = _store.LoadSettings();
@@ -507,6 +508,26 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     {
         LoadModelChoices();
         RefreshModelBadge();
+    }
+
+    /// <summary>启动时在线拉到了新的模型列表 → 在 UI 线程重铺下拉框。</summary>
+    private void OnAiModelsRefreshed()
+    {
+        try
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+
+            if (dispatcher is null || dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            dispatcher.BeginInvoke(new Action(ReloadModels));
+        }
+        catch
+        {
+            // 界面可能还没建好 / 已关闭
+        }
     }
 
     /// <summary>刷新右下角的模型徽标。</summary>

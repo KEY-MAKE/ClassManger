@@ -6,7 +6,7 @@ using ClassManager.App.ViewModels;
 
 namespace ClassManager.App.Views;
 
-/// <summary>讲评课件页：承载参数区与引擎日志，并支持把 Word/PPT 文件拖进页面自动分配角色。</summary>
+/// <summary>支持将 Word、PDF 和 PPT 模板拖入页面自动分配角色。</summary>
 public partial class Exam2PptPage : Page
 {
     private Exam2PptViewModel? _viewModel;
@@ -56,6 +56,18 @@ public partial class Exam2PptPage : Page
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
             ? DragDropEffects.Copy
             : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnPaperDrop(object sender, DragEventArgs e)
+    {
+        if (_viewModel is not { IsBusy: false } vm || e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        if (paths.Length == 1 && Exam2PptViewModel.PaperFile(paths[0]))
+        {
+            if (sender == ExamBox) vm.ExamPath = paths[0];
+            else vm.AnswerPath = paths[0];
+        }
+        else vm.ApplyDroppedFiles(paths);
         e.Handled = true;
     }
 

@@ -80,8 +80,27 @@ internal static partial class Program
             using (var writer = new StreamWriter(zip.CreateEntry("word/document.xml").Open())) writer.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>示例材料</w:t></w:r></w:p></w:body></w:document>");
             if (page.DataContext is RollCallViewModel roll)
             { roll.EffectMode = RollEffectMode.None; await roll.RollCommand.ExecuteAsync(null); roll.EffectMode = RollEffectMode.Light; }
+            if (page is Exam2PptPage)
+            {
+                if (args.Contains("--reading")) SetService("Exam2Ppt", new Exam2PptService());
+                page.DataContext = new Exam2PptViewModel(shell, new Exam2PptSettingsStore(profile));
+            }
             if (!args.Contains("--empty") && page.DataContext is Exam2PptViewModel exam)
             { exam.ExamPath = material; exam.AnswerPath = material; exam.OutputPath = Path.Combine(profile, "第三单元讲评.pptx"); exam.UseAiNormalize = false; exam.OpenAfterDone = false; }
+            if (args.Contains("--reading") && page.DataContext is Exam2PptViewModel reading)
+            {
+                reading.Subject = "语文";
+                reading.AnswerPath = "";
+                using var zip = ZipFile.Open(material, ZipArchiveMode.Update);
+                using (var typesPart = new StreamWriter(zip.CreateEntry("[Content_Types].xml").Open()))
+                    typesPart.Write("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""");
+                using (var links = new StreamWriter(zip.CreateEntry("_rels/.rels").Open()))
+                    links.Write("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml" Id="rId1"/></Relationships>""");
+                using var document = zip.GetEntry("word/document.xml")!.Open();
+                document.SetLength(0);
+                using var text = new StreamWriter(document);
+                text.Write("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>阅读下面的文字。</w:t></w:r></w:p><w:p><w:r><w:t>1. 示例题目</w:t></w:r></w:p></w:body></w:document>""");
+            }
             if (!args.Contains("--empty") && page.DataContext is PdfToWordViewModel pdf)
             { pdf.PdfPath = Path.Combine(profile, "示例.pdf"); pdf.OutputDirectory = profile; pdf.StatusText = "示例转换完成"; pdf.OutputFileText = material; pdf.Logs.Add("[离线验收] 已完成，未运行真实转换或 AI 请求。"); }
             if (!args.Contains("--empty") && page.DataContext is IdPhotoViewModel photo)
@@ -98,6 +117,23 @@ internal static partial class Program
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 await Task.Delay(250); window.UpdateLayout();
                 CaptureClassicWindow(window, Path.Combine(output, name + ".png"));
+                if (module == "exam" && args.Contains("--lesson-api"))
+                {
+                    var apiWindow = new ExamLessonSettingsWindow(new ExamLessonProfile
+                    {
+                        Url = "https://teacher.invalid/v1", Model = "text-example", Key = "dummy-preview-only",
+                        VisionModel = "vision-example", VisionUrl = "https://vision.invalid/v1"
+                    }) { Owner = window, Height = small ? 570 : 740 };
+                    apiWindow.Show();
+                    foreach(var expander in Descendants(apiWindow).OfType<Expander>()) expander.IsExpanded = true;
+                    await Task.Delay(250);
+                    apiWindow.UpdateLayout();
+                    CaptureClassicWindow(apiWindow, Path.Combine(output, name + "-lesson-api.png"));
+                    Descendants(apiWindow).OfType<ScrollViewer>().First().ScrollToEnd();
+                    await Task.Delay(150);
+                    CaptureClassicWindow(apiWindow, Path.Combine(output, name + "-lesson-budget.png"));
+                    apiWindow.Close();
+                }
                 var buttons = Descendants(page).OfType<Wpf.Ui.Controls.Button>().Where(b => b.IsVisible && b.Content is string text && text is "开始生成" or "开始转换" or "生成证件照" or "随机点名").Select(b => new { Title = b.Content, Bounds = b.TransformToAncestor(window).TransformBounds(new Rect(b.RenderSize)).ToString(), Visible = b.TransformToAncestor(window).TransformBounds(new Rect(b.RenderSize)).Bottom < window.ActualHeight }).ToArray();
                 File.WriteAllText(Path.Combine(output, name + ".json"), JsonSerializer.Serialize(new { window.ActualWidth, window.ActualHeight, Dpi = VisualTreeHelper.GetDpi(window).PixelsPerDip, PrimaryButtons = buttons }, new JsonSerializerOptions { WriteIndented = true }));
                 foreach (var palette in app.Windows.OfType<StudentPaletteWindow>().ToArray()) CaptureClassicWindow(palette, Path.Combine(output, name + "-palette.png"));
@@ -146,8 +182,11 @@ internal static partial class Program
         if (page.DataContext is Exam2PptViewModel exam)
         {
             await exam.StartCommand.ExecuteAsync(null);
+            File.WriteAllText(Path.Combine(output, name + "-engine.log"), exam.LogText);
             checks["ResultOpensActualPath"] = exam.HasCompletedResult && File.Exists(exam.CompletedOutputPath);
             checks["ResultNameShown"] = exam.OutputName == "第三单元讲评.pptx";
+            checks["PreparedWord"] = exam.HasMaterials && File.Exists(Path.Combine(exam.MaterialsFolder, "原卷.docx"));
+            if (exam.IsReading) checks["ScrollFile"] = exam.HasScrollFile && File.Exists(exam.ScrollFile);
         }
         if (page.DataContext is IdPhotoViewModel photo)
         {

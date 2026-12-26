@@ -9,17 +9,18 @@
     <LangVersion>latest</LangVersion>
     <ApplicationIcon>Assets\Class.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.70</Version>
+    <Version>0.71</Version>
 
     <!-- 关键：默认会把 git commit hash 追加到 InformationalVersion（变成 "0.31+abc123…"），
          那会破坏版本号比较（更新检查直接失效）。必须关掉。 -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <AssemblyVersion>0.70.0.0</AssemblyVersion>
-    <FileVersion>0.70.0.0</FileVersion>
+    <AssemblyVersion>0.71.0.0</AssemblyVersion>
+    <FileVersion>0.71.0.0</FileVersion>
     <AssemblyTitle>班级综合管理系统</AssemblyTitle>
     <Product>班级综合管理系统</Product>
-    <Company>K.</Company>
-    <Authors>K.</Authors>
+    <Company>XEYIRA</Company>
+    <Authors>XEYIRA</Authors>
+    <Copyright>© 2026 XEYIRA Studio</Copyright>
     <Description>集成了点名系统、座位管理、讲评课件与AI办公的班级综合管理工具</Description>
     <RootNamespace>ClassManager.App</RootNamespace>
     <AssemblyName>ClassManager.App</AssemblyName>
@@ -32,6 +33,8 @@
   <ItemGroup>
     <Resource Include="Assets\Class.ico" />
     <Resource Include="Assets\Class.png" />
+    <Resource Include="Assets\XeyiraMark.png" />
+    <Resource Include="Assets\FloatingBallMark.png" />
     <!-- Claude 风格品牌图标（512×512 透明 PNG，见 Assets/ai/）。用 Resource 而非 Content：
          打进程序集后 pack://application:,,,/Assets/ai/xxx.png 在单文件发布里也能解析。 -->
     <Resource Include="Assets\ai\mark-white.png" />
@@ -43,6 +46,15 @@
     <!-- 评讲课件引擎（Python 版 exam2ppt 及裁剪后的嵌入式运行时）以 zip 内嵌，
          运行期解压到 %LocalAppData%\ClassManager\engine\，这样单文件 exe 分发不被破坏。 -->
     <EmbeddedResource Include="Assets\engine\exam2ppt-payload.zip" />
+    <EmbeddedResource Include="Assets\engine\exam_pdf_import.py" />
+    <EmbeddedResource Include="Assets\engine\exam_reading.py" />
+    <EmbeddedResource Include="Assets\engine\reading-template.pptx" />
+    <EmbeddedResource Include="Assets\engine\reading.html" />
+    <EmbeddedResource Include="Assets\engine\eng.traineddata" />
+    <EmbeddedResource Include="Assets\engine\words.tsv.gz" />
+    <EmbeddedResource Include="Assets\engine\Words-LICENSE.txt" />
+    <EmbeddedResource Include="Assets\engine\Tessdata-LICENSE.txt" />
+    <EmbeddedResource Include="Assets\ai\subjects\*.md" />
     <!-- AI 办公的内置凭据（OpenAI 兼容端点 + 模型 + 多把 key），运行期从程序集读取。 -->
     <!-- 加密后的凭据（明文 json 只留在本机，不进仓库） -->
     <EmbeddedResource Include="Assets\ai\credentials.enc" />

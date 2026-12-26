@@ -47,6 +47,21 @@ public static class AppServices
             : Task.CompletedTask;
     }
 
+    /// <summary>在线拉到的模型目录变了（启动刷新完成）时广播，界面据此重铺下拉框。</summary>
+    public static event Action? AiModelsRefreshed;
+
+    public static void NotifyAiModelsRefreshed()
+    {
+        try
+        {
+            AiModelsRefreshed?.Invoke();
+        }
+        catch
+        {
+            // 订阅方出错不能影响 AI 服务
+        }
+    }
+
     /// <summary>广播点名状态变化。</summary>
     public static void NotifyRollCallChanged()
     {

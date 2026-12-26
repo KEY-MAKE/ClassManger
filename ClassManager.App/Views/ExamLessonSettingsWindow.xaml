@@ -1,0 +1,52 @@
+<Window x:Class="ClassManager.App.Views.ExamLessonSettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="讲评课件 · 个人 API" WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+    Width="560" Height="680" MinHeight="350" MinWidth="420"
+    Background="{DynamicResource ApplicationBackgroundBrush}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    FontFamily="{StaticResource AppFontFamily}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20">
+            <TextBlock FontSize="21" FontWeight="SemiBold" Text="课件专用接口"/>
+            <TextBlock TextWrapping="Wrap" Margin="0,8,0,16" Text="仅使用你填写的 OpenAI 兼容服务，按该服务计费。关闭 AI 仍可本地生成课件，不影响 AI 办公。"/>
+            <TextBlock Text="接口地址" Margin="0,0,0,5"/>
+            <ui:TextBox x:Name="Url" PlaceholderText="https://example.com/v1"/>
+            <TextBlock Text="模型名称" Margin="0,12,0,5"/>
+            <ui:TextBox x:Name="Model" PlaceholderText="填写服务商提供的模型 ID"/>
+            <TextBlock Text="个人 API Key" Margin="0,12,0,5"/>
+            <PasswordBox x:Name="KeyBox" MinHeight="34"/>
+            <TextBlock x:Name="KeyHint" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,10"/>
+            <TextBlock Text="识图核对模型（可选）" Margin="0,12,0,5" FontWeight="SemiBold"/>
+            <ui:TextBox x:Name="VisionModel" PlaceholderText="填写支持图片输入的模型 ID"/>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,5,0,10" Text="留空只核对文字结构。填写后，AI 核对会发送原扫描页与题图，用于修正 OCR 并筛除密封线、姓名栏等杂图。"/>
+            <Expander Header="识图使用其他服务商">
+                <StackPanel Margin="0,8,0,8">
+                    <TextBlock Text="识图接口地址"/>
+                    <ui:TextBox x:Name="VisionUrl" PlaceholderText="留空沿用上方接口与密钥" Margin="0,5,0,8"/>
+                    <TextBlock Text="识图 API Key"/>
+                    <PasswordBox x:Name="VisionKeyBox" MinHeight="34" Margin="0,5,0,0"/>
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Text="同一识图地址下留空沿用已保存密钥，更换地址时重新输入。"/>
+                </StackPanel>
+            </Expander>
+            <Expander Header="省钱核对预算" Margin="0,8,0,0">
+                <StackPanel Margin="0,8,0,8">
+                    <TextBlock Text="单次最多输出 tokens"/>
+                    <ui:TextBox x:Name="ReviewOutput" Margin="0,5,0,8"/>
+                    <TextBlock Text="本次最多核对请求"/>
+                    <ui:TextBox x:Name="ReviewRequests" Margin="0,5,0,8"/>
+                    <CheckBox x:Name="ReduceThinking" Content="优先关闭深度思考"/>
+                    <ui:Button Content="清除已存核对结果" Click="ClearReviewCache" Margin="0,8,0,0"/>
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Text="默认每次最多输出 6144 tokens，本次最多请求 8 次。预算用完转为本地生成并标记待复核。再次执行会复用已完成页的结果。思考设置仅对可识别的模型发送，接口不兼容时可关闭。"/>
+                </StackPanel>
+            </Expander>
+            <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,10,0,0" Text="扫描核对每页提供一次完整文字和原图，Word 文字优先本地检查，只有疑点追加核对。已完成结果在本机加密缓存。AI 整理和深度讲解单独计费，预览也可能产生请求。"/>
+            <TextBlock x:Name="ErrorText" Foreground="IndianRed" TextWrapping="Wrap" Margin="0,8,0,4"/>
+            <DockPanel LastChildFill="False">
+                <ui:Button Content="清除配置" Click="Forget" DockPanel.Dock="Left"/>
+                <ui:Button Content="保存" Click="Save" Appearance="Primary" IsDefault="True" DockPanel.Dock="Right"/>
+                <ui:Button Content="取消" IsCancel="True" Margin="0,0,8,0" DockPanel.Dock="Right"/>
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

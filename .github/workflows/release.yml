@@ -33,6 +33,16 @@ jobs:
       - name: 发布前回归测试
         run: dotnet test ClassManager.Tests/ClassManager.Tests.csproj -c Release -v minimal
 
+      - name: 准备本地 PDF 识别回归组件
+        run: python -m pip install PyMuPDF python-docx rapidocr-onnxruntime
+
+      - name: 发布前验证文字恢复、题图保护与扫描背景去重
+        run: |
+          python -X utf8 tools/ExamPdfSmoke/verify_text_regions.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X utf8 tools/ExamPdfSmoke/verify.py --output artifacts/exam-pdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # 凭据不再从 Secrets 注入。
       # 现在仓库里提交的是 AES 加密后的 config：ClassManager.App/Assets/ai/credentials.enc
       # （明文 credentials.json 只留在本机，.gitignore 已排除）。

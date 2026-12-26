@@ -252,6 +252,345 @@ public sealed class AiChatService : IAiChatService
         {
             // 静默：远程刷新失败不影响本地任何功能
         }
+
+        // 不管凭据有没有刷新成功，都再联网拉一次 API 当前的模型列表。
+        await RefreshOnlineModelsAsync().ConfigureAwait(false);
+    }
+
+    private static readonly TimeSpan OnlineModelsTimeout = TimeSpan.FromSeconds(12);
+
+    /// <summary>
+    /// 每次启动联网拉一次「API 里当前可用的模型列表」（GET /models）。
+    /// <para>
+    /// 这样模型服务商新发布模型（例如 DeepSeek 新款）时，下拉框能自动出现，
+    /// 不必等发版改配置。结果只放内存、不落盘；拿不到（断网 / 超时 / 没 key）时保持现有目录。
+    /// </para>
+    /// </summary>
+    public async Task RefreshOnlineModelsAsync()
+    {
+        try
+        {
+            var ids = await FetchOnlineModelIdsAsync().ConfigureAwait(false);
+
+            if (ids.Count == 0)
+            {
+                return;
+            }
+
+            _availableModels = MergeOnlineModels(_credentials.Models, ids);
+            _credentials = RetargetModelToLatest(_credentials, _availableModels);
+            AppServices.NotifyAiModelsRefreshed();
+        }
+        catch
+        {
+            // 拉模型列表失败不影响 AI 功能
+        }
+    }
+
+    /// <summary>调 /models 取模型 id 列表；逐个 key 试着，谁成功用谁。</summary>
+    private async Task<IReadOnlyList<string>> FetchOnlineModelIdsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_credentials.BaseUrl) || _credentials.Keys.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        foreach (var key in _credentials.Keys)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(OnlineModelsTimeout);
+                using var request = new HttpRequestMessage(HttpMethod.Get, "models");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+                request.Headers.Accept.Clear();
+                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                using var response = await _http
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                    .ConfigureAwait(false);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    continue;
+                }
+
+                var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                var ids = ParseModelIds(body);
+
+                if (ids.Count > 0)
+                {
+                    return ids;
+                }
+            }
+            catch
+            {
+                // 这个 key 不行就试下一个
+            }
+        }
+
+        return Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// 解析 /models 响应里的模型 id（OpenAI 兼容格式：{"data":[{"id":"..."}]}）。
+    /// 非法 / 空内容返回空表，不抛异常。
+    /// </summary>
+    public static IReadOnlyList<string> ParseModelIds(string json)
+    {
+        var ids = new List<string>();
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("data", out var data)
+                || data.ValueKind != JsonValueKind.Array)
+            {
+                return ids;
+            }
+
+            foreach (var item in data.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object
+                    && item.TryGetProperty("id", out var id)
+                    && id.ValueKind == JsonValueKind.String)
+                {
+                    var value = id.GetString()?.Trim();
+
+                    if (!string.IsNullOrEmpty(value)
+                        && !ids.Contains(value, StringComparer.OrdinalIgnoreCase))
+                    {
+                        ids.Add(value);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // 响应坏掉就当拿不到
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// 模型族关键字表：用 API 返回的模型 id 里包含的关键字，认出它属于哪一族，
+    /// 沿用该族的「显示名 / 消耗档位 / 说明」。
+    /// <para>
+    /// 服务商给模型发新日期版（如 deepseek-v4.1-flash-1017 → -1214、Sage-A1.5 → Sage-A1.5-1124）时，
+    /// 靠这张表自动继承原档位，不会出现「档位待定」。
+    /// </para>
+    /// <para><b>顺序敏感</b>：更具体的变体（taiyi / s2.1 / decision）必须排在同族通用关键字前面。</para>
+    /// </summary>
+    private sealed record AiModelFamilyRule(string[] Keywords, string Label, int Cost, string Note);
+
+    private static readonly AiModelFamilyRule[] ModelFamilyRules =
+    {
+        new(new[] { "taiyi" }, "Sage A1.5 太乙", 1, "输入 32 / 输出 128 · 上下文 512K · Agent"),
+        new(new[] { "s2.1" }, "Sage S2.1 Flash", 1, "输入 8 / 输出 28 · 上下文 512K · 多模态"),
+        new(new[] { "sage" }, "Sage A1.5", 1, "输入 4 / 输出 16 · 上下文 512K · 多模态"),
+        new(new[] { "deepseek" }, "DeepSeek V4.1 Flash", 3, "输入 1000 / 输出 4000 · 上下文 1M · 多模态"),
+        new(new[] { "agents" }, "Agents A1", 1, "输入 4 / 输出 16 · 上下文 256K · 多模态（支持图片）"),
+        new(new[] { "atria" }, "Atria Dawn", 1, "输入 80 / 输出 280 · 上下文 512K · 大语言"),
+        new(new[] { "glm" }, "GLM-5.3", 3, "输入 8000 / 输出 28000 · 上下文 1M · 大语言"),
+        new(new[] { "kimi" }, "Kimi K3.1 Pro", 3, "输入 13000 / 输出 68000 · 上下文 1M · 多模态"),
+        new(new[] { "qwen" }, "Qwen3.8 27B", 2, "输入 800 / 输出 2700 · 上下文 256K · 多模态"),
+        new(new[] { "decision" }, "书生 Decision 4B", 2, "输入 200 / 输出 0 · 上下文 8K · 决策模型；接口未列出，可能暂不可用"),
+        new(new[] { "intern" }, "书生 S2", 1, "输入 30 / 输出 180 · 上下文 256K · 多模态"),
+    };
+
+    /// <summary>去掉尾部 4 位日期后缀（-1017 / -1214 / -1124）得到「同一模型族」的键。</summary>
+    public static string ModelFamilyKey(string? id)
+    {
+        var text = (id ?? string.Empty).Trim();
+        return TrySplitDateSuffix(text, out var prefix, out _) ? prefix : text;
+    }
+
+    /// <summary>取尾部 4 位日期版本（-1214 → 1214）；没有日期后缀 → 0（基础版，最旧）。</summary>
+    public static int ModelVersion(string? id)
+    {
+        var text = (id ?? string.Empty).Trim();
+        return TrySplitDateSuffix(text, out _, out var version) ? version : 0;
+    }
+
+    private static bool TrySplitDateSuffix(string text, out string prefix, out int version)
+    {
+        prefix = text;
+        version = 0;
+
+        var cut = text.LastIndexOf('-');
+
+        if (cut <= 0 || text.Length - cut - 1 != 4)
+        {
+            return false;
+        }
+
+        var suffix = text[(cut + 1)..];
+
+        if (!suffix.All(char.IsDigit) || !int.TryParse(suffix, out version))
+        {
+            return false;
+        }
+
+        prefix = text[..cut];
+        return true;
+    }
+
+    private static AiModelFamilyRule? MatchFamilyRule(string id)
+    {
+        var lower = id.ToLowerInvariant();
+
+        foreach (var rule in ModelFamilyRules)
+        {
+            if (rule.Keywords.All(keyword => lower.Contains(keyword, StringComparison.Ordinal)))
+            {
+                return rule;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 模型目录合并（在线 + 配置）：
+    /// <list type="number">
+    /// <item>同族（去掉尾部日期后相同）**只留最新版本**（deepseek -1214 取代 -1017；Sage-A1.5-1124 取代 Sage-A1.5）；</item>
+    /// <item>显示名 / 消耗档位 / 说明按关键字表给 —— 同族新版本自动继承原档位；</item>
+    /// <item>配置里有、在线没列的模型（如 intern-decision-4b）照样保留；</item>
+    /// <item>表里没有的全新模型：默认低消耗（1），显示原名。</item>
+    /// </list>
+    /// </summary>
+    public static List<AiModelOption> MergeOnlineModels(
+        IReadOnlyList<AiModelOption> configured,
+        IReadOnlyList<string> onlineIds)
+    {
+        // 每族选版本号最高的那个 id；同版本优先保留在线列表里的写法
+        var newestByFamily = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        void Consider(string? id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return;
+            }
+
+            var family = ModelFamilyKey(id);
+
+            if (!newestByFamily.TryGetValue(family, out var existing)
+                || ModelVersion(id) > ModelVersion(existing))
+            {
+                newestByFamily[family] = id;
+            }
+        }
+
+        foreach (var id in onlineIds)
+        {
+            Consider(id);
+        }
+
+        foreach (var option in configured)
+        {
+            Consider(option.Id);
+        }
+
+        // 展示顺序：在线列表的族顺序在前，配置里独有的族补在后面
+        var orderedFamilies = new List<string>();
+        var seenFamilies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var id in onlineIds.Concat(configured.Select(o => o.Id)))
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            var family = ModelFamilyKey(id);
+
+            if (seenFamilies.Add(family))
+            {
+                orderedFamilies.Add(family);
+            }
+        }
+
+        var merged = new List<AiModelOption>();
+
+        foreach (var family in orderedFamilies)
+        {
+            if (!newestByFamily.TryGetValue(family, out var newestId))
+            {
+                continue;
+            }
+
+            var rule = MatchFamilyRule(newestId);
+            var prior = configured.FirstOrDefault(o =>
+                string.Equals(ModelFamilyKey(o.Id), family, StringComparison.OrdinalIgnoreCase));
+
+            merged.Add(new AiModelOption
+            {
+                Id = newestId,
+                Label = rule?.Label ?? prior?.Label ?? newestId,
+                Cost = rule?.Cost ?? prior?.Cost ?? 1,
+                Note = rule?.Note ?? prior?.Note ?? string.Empty,
+            });
+        }
+
+        return merged;
+    }
+
+    /// <summary>
+    /// 把凭据里的首选模型 / 备用链重定向到「同族最新版本」的 id
+    /// （否则下拉框显示 1214、实际调用还拿配置里的 1017）。
+    /// </summary>
+    public static AiCredentials RetargetModelToLatest(
+        AiCredentials credentials,
+        IReadOnlyList<AiModelOption> mergedModels)
+    {
+        string Resolve(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return id;
+            }
+
+            var family = ModelFamilyKey(id);
+            var match = mergedModels.FirstOrDefault(m =>
+                string.Equals(ModelFamilyKey(m.Id), family, StringComparison.OrdinalIgnoreCase));
+
+            return match?.Id ?? id;
+        }
+
+        var model = Resolve(credentials.Model);
+        var fallbacks = credentials.Fallbacks.Select(Resolve).ToList();
+
+        if (string.Equals(model, credentials.Model, StringComparison.Ordinal)
+            && fallbacks.SequenceEqual(credentials.Fallbacks, StringComparer.Ordinal))
+        {
+            return credentials;
+        }
+
+        return new AiCredentials
+        {
+            BaseUrl = credentials.BaseUrl,
+            Models = credentials.Models,
+            Model = model,
+            Fallbacks = fallbacks,
+            Keys = credentials.Keys,
+            Remote = credentials.Remote,
+        };
+    }
+
+    /// <summary>退出时清掉本次运行在线拉到的模型目录（只保留凭据里配置的那份）。</summary>
+    public void ClearOnlineModelsCache()
+    {
+        try
+        {
+            _availableModels = BuildAvailableModels(_credentials);
+        }
+        catch
+        {
+            // 忽略
+        }
     }
 
     /// <summary>

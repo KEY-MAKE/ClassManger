@@ -35,3 +35,7 @@ ClassManager.App/Assets/ai/credentials.json
 
 # filter-branch 临时目录
 .git-rewrite/
+
+# Python 缓存
+__pycache__/
+*.pyc

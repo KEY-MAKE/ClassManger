@@ -18,7 +18,7 @@ public enum RollEffectMode { None, Light, Lively }
 /// <summary>作者信息（保留原「编辑作者信息」功能，作为「关于」的次级入口）。</summary>
 public sealed class AuthorInfo
 {
-    public string Name { get; set; } = "K.";
+    public string Name { get; set; } = "XEYIRA";
     public string Version { get; set; } = "1.0";
     public string ReleaseDate { get; set; } = "2026年1月10日";
     public string Email { get; set; } = "ThatYearSV@outlook.com";

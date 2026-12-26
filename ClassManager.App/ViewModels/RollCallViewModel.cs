@@ -98,8 +98,8 @@ public sealed partial class RollCallViewModel : ObservableObject
         LoadFromService();
     }
 
-    /// <summary>是否有名单数据。</summary>
-    public bool HasData => Total > 0;
+    /// <summary>是否有名单数据（按名单人数判断：全员 tag=0 时名单仍在，只是没有可抽的人）。</summary>
+    public bool HasData => _roll.Students.Count > 0;
 
     /// <summary>模式文案（供界面辅助说明）。</summary>
     public string ModeHint => Mode switch
@@ -138,9 +138,15 @@ public sealed partial class RollCallViewModel : ObservableObject
             if (animated && Mode != RollCallMode.Sequential)
             {
                 var called = _roll.History.Select(r => r.StudentName).ToHashSet(StringComparer.Ordinal);
-                var candidates = _roll.Students.Where(s => Mode != RollCallMode.UncalledOnly || !called.Contains(s.Name)).ToList();
+                var candidates = BuildCandidates(called);
                 if (candidates.Count == 0)
-                { _shell.ShowToast("点名完成", "所有学生都已点到！", ControlAppearance.Info); return; }
+                {
+                    var allCalled = _roll.IsAllCalled;
+                    _shell.ShowToast(allCalled ? "点名完成" : "没有可抽取的学生",
+                        allCalled ? "所有学生都已点到！" : "名单里没有可被抽到的学生（tag 均为 0）",
+                        ControlAppearance.Info);
+                    return;
+                }
                 CurrentStudent = null;
                 var intervals = EffectMode == RollEffectMode.Lively ? new[] { 30, 35, 45, 55, 70, 90, 120, 160 } : new[] { 35, 45, 60, 85, 110, 140 };
                 foreach (var interval in intervals)
@@ -156,7 +162,13 @@ public sealed partial class RollCallViewModel : ObservableObject
             _roll.Mode = Mode;
             var result = _roll.Roll();
             if (result is null)
-            { _shell.ShowToast("点名完成", "所有学生都已点到！", ControlAppearance.Info); return; }
+            {
+                var allCalled = _roll.IsAllCalled;
+                _shell.ShowToast(allCalled ? "点名完成" : "没有可抽取的学生",
+                    allCalled ? "所有学生都已点到！" : "名单里没有可被抽到的学生（tag 均为 0）",
+                    ControlAppearance.Info);
+                return;
+            }
             _settledText = result.Student.Name;
             _settledHasResult = true;
             ResultText = _settledText;
@@ -308,6 +320,19 @@ public sealed partial class RollCallViewModel : ObservableObject
         }
     }
 
+    /// <summary>滚动动画里出现的候选名单（与 RollCallService 的抽取规则保持一致：tag=0 不进常规候选）。</summary>
+    private List<Student> BuildCandidates(HashSet<string> called)
+    {
+        if (Mode == RollCallMode.UncalledOnly)
+        {
+            var uncalled = _roll.Students.Where(s => !called.Contains(s.Name)).ToList();
+            var normal = uncalled.Where(s => s.Tag != 0).ToList();
+            return normal.Count > 0 ? normal : uncalled;
+        }
+
+        return _roll.Students.Where(s => s.Tag != 0).ToList();
+    }
+
     private void UpdateStats()
     {
         var state = _roll.State;
@@ -315,6 +340,7 @@ public sealed partial class RollCallViewModel : ObservableObject
         Called = state.Called;
         Remaining = state.Remaining;
         CompletionPercent = state.CompletionPercent;
+        OnPropertyChanged(nameof(HasData));
     }
 
     private bool FilterPredicate(object obj)

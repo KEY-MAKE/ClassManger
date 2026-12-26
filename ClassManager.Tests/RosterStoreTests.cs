@@ -131,6 +131,45 @@ public class RosterStoreTests : IDisposable
         Assert.Equal("张三", loaded.Students[0].Name);
     }
 
+    /// <summary>tag 快照要原样存回（0=不可抽，1=可抽）。</summary>
+    [Fact]
+    public void Save_then_load_preserves_tag()
+    {
+        var result = new ImportResult(
+            new List<Student> { new("张三", 95, 0), new("李四", 88, 1) },
+            "C:/fake/成绩单.xlsx",
+            "高一(3)班",
+            "姓名",
+            "成绩",
+            false,
+            false,
+            null);
+
+        RosterStore.Save(result);
+
+        var loaded = RosterStore.TryLoad();
+        Assert.NotNull(loaded);
+        Assert.Equal(0, loaded!.Students[0].Tag);
+        Assert.Equal(1, loaded.Students[1].Tag);
+    }
+
+    /// <summary>旧版快照没有 Tag 字段：读回来按 1（可抽）处理。</summary>
+    [Fact]
+    public void Legacy_snapshot_without_tag_defaults_to_one()
+    {
+        var dir = Path.GetDirectoryName(RosterStore.FilePath)!;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(
+            RosterStore.FilePath,
+            "{\"ClassName\":\"高一(1)班\",\"SourceFile\":\"old.xlsx\","
+            + "\"ImportedAt\":\"2026-01-01T00:00:00\",\"Students\":[{\"Name\":\"张三\",\"Score\":88}]}");
+
+        var loaded = RosterStore.TryLoad();
+
+        Assert.NotNull(loaded);
+        Assert.Equal(1, loaded!.Students.Single().Tag);
+    }
+
     public void Dispose()
     {
         RosterStore.Clear();
