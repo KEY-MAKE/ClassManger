@@ -14,9 +14,9 @@ public partial class ExamLessonSettingsWindow : Window
         Model.Text = profile?.Model ?? "";
         VisionModel.Text = profile?.VisionModel ?? "";
         VisionUrl.Text = profile?.VisionUrl ?? "";
-        ReviewOutput.Text = (profile?.ReviewMaxOutputTokens ?? 6144).ToString();
-        ReviewRequests.Text = (profile?.ReviewMaxRequests ?? 8).ToString();
-        ReduceThinking.IsChecked = profile?.ReviewReduceThinking ?? true;
+        ReviewOutput.Text = (profile?.ReviewMaxOutputTokens ?? 16384).ToString();
+        ReviewRequests.Text = (profile?.ReviewMaxRequests ?? 24).ToString();
+        ReduceThinking.IsChecked = profile?.ReviewReduceThinking ?? false;
         KeyHint.Text = profile?.Key.Length > 0
             ? "已加密保存。留空沿用原密钥，更换地址时请重新输入。"
             : "密钥使用当前 Windows 账户加密保存。本机接口可留空。";

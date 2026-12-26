@@ -78,6 +78,16 @@ public sealed class ExamContentAuditTests : IDisposable
     }
 
     [Fact]
+    public void DecimalDataRows_AreNotTreatedAsQuestionZero()
+    {
+        // 化学平衡数据表：0.00 后面紧跟选项行 —— 不能把它当成「第 0 题」漏题
+        var rows = new[] { "15. 恒容密闭容器中浓度变化如图。", "0.32", "0.00", "A. x点时A为1.21mol", "B. x点时速率相等", "16. 下一题。" };
+        var issues = Check(rows, Paper(Q("15", "A. x点时A为1.21mol", "B. x点时速率相等"), Q("16")));
+        Assert.DoesNotContain(issues, i => i.Code == "missing_question");
+        Assert.DoesNotContain(issues, i => i.IsError);
+    }
+
+    [Fact]
     public void AdministrativeInstructions_DoNotBecomeMissingQuestions()
     {
         Assert.DoesNotContain(Check(["1. 答卷前，请填写姓名？", "21. 概括。"], Paper(Q("21"))), i => i.IsError);

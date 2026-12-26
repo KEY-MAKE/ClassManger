@@ -269,7 +269,7 @@ public sealed class ExamLessonReviewTests : IDisposable
     {
         int requests=0;
         var profile=new ExamLessonProfile{Url="https://budget.invalid/v1",Model="deepseek-chat",
-            Key="dummy-test",ReviewMaxRequests=1,ReviewMaxOutputTokens=2048};
+            Key="dummy-test",ReviewMaxRequests=1,ReviewMaxOutputTokens=2048,ReviewReduceThinking=true};
         using var http=new HttpClient(new Handler(async request=>{
             requests++;
             using var body=JsonDocument.Parse(await request.Content!.ReadAsStringAsync());

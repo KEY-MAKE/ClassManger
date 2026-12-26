@@ -37,7 +37,7 @@
                     <ui:TextBox x:Name="ReviewRequests" Margin="0,5,0,8"/>
                     <CheckBox x:Name="ReduceThinking" Content="优先关闭深度思考"/>
                     <ui:Button Content="清除已存核对结果" Click="ClearReviewCache" Margin="0,8,0,0"/>
-                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Text="默认每次最多输出 6144 tokens，本次最多请求 8 次。预算用完转为本地生成并标记待复核。再次执行会复用已完成页的结果。思考设置仅对可识别的模型发送，接口不兼容时可关闭。"/>
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Text="默认每次最多输出 16384 tokens，本次最多请求 24 次。预算用完转为本地生成并标记待复核。再次执行会复用已完成页的结果。默认保留深度思考；勾选「优先关闭深度思考」时才会对可识别的模型发送关闭思考参数（接口不兼容时可取消勾选）。"/>
                 </StackPanel>
             </Expander>
             <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,10,0,0" Text="扫描核对每页提供一次完整文字和原图，Word 文字优先本地检查，只有疑点追加核对。已完成结果在本机加密缓存。AI 整理和深度讲解单独计费，预览也可能产生请求。"/>

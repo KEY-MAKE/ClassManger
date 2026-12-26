@@ -48,6 +48,15 @@ public static class ExamContentAudit
             var match = Number.Match(row.Text);
             if (!match.Success || Administrative(row.Text)) continue;
             string number = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+
+            // 「0.00」「0.32」这类浓度/数值数据行会撞上题号正则，但它们不是题号（题号从 1 起）；
+            // 若不跳过，后面恰好跟着 A/B/C/D 选项行时会被误报成「漏了第 0 题」。
+            if (!int.TryParse(number, out int numberValue) || numberValue < 1)
+            {
+                continue;
+            }
+
+            number = numberValue.ToString();
             string stem = match.Groups[3].Value;
             var optionRows = new List<string>();
             if (Option.IsMatch(stem)) optionRows.Add(stem);
