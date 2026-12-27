@@ -328,11 +328,15 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     {
     }
 
-    public AiOfficeViewModel(IShell shell, IAiChatService chat, AiStore store)
+    private readonly IAgentPythonEnvironment _pythonEnvironment;
+    private int _pythonWarmupStarted;
+
+    public AiOfficeViewModel(IShell shell, IAiChatService chat, AiStore store, IAgentPythonEnvironment? pythonEnvironment = null)
     {
         _shell = shell;
         _chat = chat;
         _store = store;
+        _pythonEnvironment = pythonEnvironment ?? new AgentPythonEnvironment();
         AppServices.AiModelsRefreshed += OnAiModelsRefreshed;
         InitializeExperience();
 
@@ -508,6 +512,56 @@ public sealed partial class AiOfficeViewModel : ObservableObject
     {
         LoadModelChoices();
         RefreshModelBadge();
+    }
+
+    /// <summary>
+    /// 首次进入 AI 办公：由程序直接检查并准备 Python（带 pip；没有就自动下载安装，仅首次）。
+    /// 不让 AI 自己判断/调工具安装，也不要求老师手动装。只执行一次，后台进行，不阻塞界面。
+    /// </summary>
+    public void EnsurePythonRuntimeForFirstUse()
+    {
+        if (Interlocked.Exchange(ref _pythonWarmupStarted, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var progress = new Progress<string>(PostStatusFromBackground);
+                await _pythonEnvironment
+                    .EnsureAsync(needsPip: true, progress, CancellationToken.None)
+                    .ConfigureAwait(false);
+                PostStatusFromBackground("Python 运行环境已就绪");
+            }
+            catch (Exception ex)
+            {
+                PostStatusFromBackground("Python 环境准备失败：" + ex.Message);
+            }
+        });
+    }
+
+    private void PostStatusFromBackground(string message)
+    {
+        try
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+
+            if (dispatcher is null || dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { StatusText = message; } catch { }
+            }));
+        }
+        catch
+        {
+            // 页面已关闭等情况忽略
+        }
     }
 
     /// <summary>启动时在线拉到了新的模型列表 → 在 UI 线程重铺下拉框。</summary>

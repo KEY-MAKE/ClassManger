@@ -272,6 +272,45 @@ public partial class App : Application
             }
         });
 
+        // 首次启动自动准备 Python（约 25MB，仅没装过的电脑需要）：
+        // AI 办公、PDF 转 Word、讲评课件 PDF 识别、证件照都依赖它。
+        // 系统直接后台安装（用户级、无需管理员），不阻塞启动，老师不用手动装。
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var progress = new Progress<string>(message =>
+                {
+                    try
+                    {
+                        var dispatcher = Application.Current?.Dispatcher;
+
+                        if (dispatcher is null || dispatcher.HasShutdownStarted)
+                        {
+                            return;
+                        }
+
+                        dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try { viewModel.SetStatus(message); } catch { }
+                        }));
+                    }
+                    catch
+                    {
+                        // 状态栏更新失败不影响安装
+                    }
+                });
+
+                await new AgentPythonEnvironment()
+                    .EnsureAsync(needsPip: true, progress, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                // 静默：真正用到相关功能时还会再次检查并给出明确错误
+            }
+        });
+
         // 启动时静默检查更新（可在「关于 → 更新源设置」里关闭）
         _ = viewModel.CheckUpdateOnStartupAsync();
 

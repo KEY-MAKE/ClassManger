@@ -101,8 +101,14 @@ public sealed class NavigationPageProvider : INavigationViewPageProvider
             var page = new AiOfficePage();
             if (Shell is not null)
             {
+                var firstTime = _aiOfficeViewModel is null;
                 _aiOfficeViewModel ??= new AiOfficeViewModel(Shell);
                 page.DataContext = _aiOfficeViewModel;
+                if (firstTime)
+                {
+                    // 首次进入 AI 办公：系统直接检查并安装 Python（没有就装），不依赖 AI 自己装
+                    _aiOfficeViewModel.EnsurePythonRuntimeForFirstUse();
+                }
             }
 
             return page;
