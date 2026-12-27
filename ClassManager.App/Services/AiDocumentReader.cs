@@ -33,7 +33,7 @@ public static class AiDocumentReader
         /// <summary>文档（docx / pptx）。</summary>
         Document,
 
-        /// <summary>图片（当前模型不支持读图）。</summary>
+        /// <summary>图片（不按文本读，由多模态模型随消息作为图像识别）。</summary>
         Image,
 
         /// <summary>无法按文本读取的二进制。</summary>
@@ -102,8 +102,8 @@ public static class AiDocumentReader
                 return new Outcome
                 {
                     Kind = Kind.Image,
-                    Text = $"（{Path.GetFileName(path)} 是图片文件，当前模型只支持文本输入，无法识别图片内容。"
-                           + "如果需要处理图片里的内容，请把文字部分复制给我。）",
+                    Text = $"（{Path.GetFileName(path)} 是图片文件，已作为图像随消息发送；"
+                           + "请直接查看图像内容，不要把它当文本读取。）",
                 };
             }
 

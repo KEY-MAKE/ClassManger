@@ -29,6 +29,12 @@ public sealed class AiMessage
     /// </summary>
     public string? DisplayContent { get; set; }
 
+    /// <summary>
+    /// 随这条用户消息一起给模型看的图片（工作区内的绝对路径）。
+    /// 仅当模型标注「多模态」时，才会以 image_url 内容块发送。
+    /// </summary>
+    public List<string>? Images { get; set; }
+
     /// <summary>推理模型的思维链（仅展示，不回传给模型）。</summary>
     public string? Reasoning { get; set; }
 
@@ -179,6 +185,12 @@ public sealed class AiAttachment
 
     /// <summary>是否成功提取出可交给模型的文本。</summary>
     public bool IsText { get; init; }
+
+    /// <summary>是否为图片（随消息作为图像发给支持识图的多模态模型）。</summary>
+    public bool IsImage { get; init; }
+
+    /// <summary>PDF 扫描页转成的图片（绝对路径），随消息一起发给多模态模型。</summary>
+    public List<string>? ExtractedImages { get; init; }
 
     /// <summary>类型标注（文本 / 表格 / 文档 / 图片 / 二进制）。</summary>
     public string KindText { get; init; } = string.Empty;

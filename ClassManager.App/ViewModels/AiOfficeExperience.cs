@@ -246,7 +246,7 @@ public sealed partial class AiOfficeViewModel
     [RelayCommand] private async Task AddFilesAsync()
     {
         if (IsBusy || IsAddingAttachments) return;
-        var dialog = new OpenFileDialog { Title = "添加办公材料", Multiselect = true, Filter = "办公文件|*.docx;*.xlsx;*.xls;*.xlsm;*.pptx;*.txt;*.md;*.csv;*.pdf|所有文件|*.*" };
+        var dialog = new OpenFileDialog { Title = "添加办公材料", Multiselect = true, Filter = "办公文件/图片|*.docx;*.xlsx;*.xls;*.xlsm;*.pptx;*.txt;*.md;*.csv;*.pdf;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|图片|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|所有文件|*.*" };
         if (dialog.ShowDialog() == true) await AddAttachmentsAsync(dialog.FileNames);
     }
 
@@ -261,12 +261,13 @@ public sealed partial class AiOfficeViewModel
             var root = EnsureWorkspace();
             var folder = ConversationFolder();
             var known = Attachments.Select(a => a.SourcePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var readProgress = new Progress<string>(message => { try { StatusText = message; } catch { } });
             foreach (var path in paths)
             {
                 if (known.Contains(path)) continue;
                 try
                 {
-                    var attachment = await Task.Run(() => ImportAttachment(path, root, folder));
+                    var attachment = await ImportAttachmentAsync(path, root, folder, readProgress, CancellationToken.None);
                     if (attachment is not null) { Attachments.Add(attachment); known.Add(path); }
                 }
                 catch (Exception ex) { _shell.ShowToast("材料读取失败", $"{Path.GetFileName(path)}：{AiErrorPhrases.Humanize(ex.Message, brief: true)}", ControlAppearance.Caution); }
@@ -278,9 +279,8 @@ public sealed partial class AiOfficeViewModel
         finally { IsAddingAttachments = false; }
     }
 
-    private static AiAttachment? ImportAttachment(string path, string root, string folder)
+    private static string CopyIntoConversation(string path, string folder)
     {
-        if (Directory.Exists(path)) return null;
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException("文件已不存在。", path);
         Directory.CreateDirectory(folder);
@@ -289,12 +289,56 @@ public sealed partial class AiOfficeViewModel
         while (File.Exists(target) && !string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
             target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(info.Name)} ({index++}){info.Extension}");
         if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) File.Copy(path, target);
+        return target;
+    }
+
+    private static AiAttachment? ImportAttachment(string path, string root, string folder)
+    {
+        if (Directory.Exists(path)) return null;
+        var target = CopyIntoConversation(path, folder);
         var outcome = AiDocumentReader.Read(target);
         return new AiAttachment
         {
             SourcePath = path, WorkspaceFullPath = target, WorkspaceRelativePath = Path.GetRelativePath(root, target).Replace('\\', '/'),
             Name = Path.GetFileName(target), Size = new FileInfo(target).Length, IsText = outcome.Ok, TextPreview = outcome.Ok ? outcome.Text : null,
-            KindText = outcome.Kind switch { AiDocumentReader.Kind.Spreadsheet => "表格 · 已就绪", AiDocumentReader.Kind.Document => "文档 · 已就绪", AiDocumentReader.Kind.Text => "文本 · 已就绪", AiDocumentReader.Kind.Image => "图片 · 当前模型不支持读图", _ => "无法提取文字，可移除后更换格式" },
+            IsImage = outcome.Kind == AiDocumentReader.Kind.Image,
+            KindText = outcome.Kind switch { AiDocumentReader.Kind.Spreadsheet => "表格 · 已就绪", AiDocumentReader.Kind.Document => "文档 · 已就绪", AiDocumentReader.Kind.Text => "文本 · 已就绪", AiDocumentReader.Kind.Image => "图片 · 可识图（多模态模型）", _ => "无法提取文字，可移除后更换格式" },
+        };
+    }
+
+    /// <summary>
+    /// 读取附件。PDF 单独走：文字层直接抽文本；扫描页转成 PNG，随后随消息发给多模态模型识别。
+    /// </summary>
+    private static async Task<AiAttachment?> ImportAttachmentAsync(
+        string path, string root, string folder, IProgress<string>? progress, CancellationToken ct)
+    {
+        if (Directory.Exists(path)) return null;
+
+        if (!string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return await Task.Run(() => ImportAttachment(path, root, folder), ct).ConfigureAwait(false);
+        }
+
+        var target = CopyIntoConversation(path, folder);
+        var pageDir = Path.Combine(folder, "pdf-pages", Path.GetFileNameWithoutExtension(target));
+        var result = await new AiPdfReader().ReadAsync(target, pageDir, progress, ct).ConfigureAwait(false);
+
+        var textPreview = string.IsNullOrWhiteSpace(result.Text) ? null : result.Text;
+        var kind = result.ImagePages > 0
+            ? result.TextPages > 0
+                ? $"PDF · 文本 {result.TextPages} 页 + 扫描转图 {result.ImagePages} 张"
+                : $"PDF · 扫描页已转图 {result.ImagePages} 张（多模态模型识别）"
+            : $"PDF · 文本 {result.TextPages} 页";
+        if (result.Truncated) kind += $"（共 {result.TotalPages} 页，仅处理前 {result.TextPages + result.ImagePages} 页）";
+
+        return new AiAttachment
+        {
+            SourcePath = path, WorkspaceFullPath = target, WorkspaceRelativePath = Path.GetRelativePath(root, target).Replace('\\', '/'),
+            Name = Path.GetFileName(target), Size = new FileInfo(target).Length,
+            IsText = textPreview is not null, TextPreview = textPreview,
+            IsImage = false,
+            ExtractedImages = result.ImagePaths.Count > 0 ? result.ImagePaths.ToList() : null,
+            KindText = kind,
         };
     }
 

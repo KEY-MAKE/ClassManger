@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using ClassManager.App.Services;
 using Xunit;
@@ -172,6 +174,33 @@ public class AiOnlineModelTests
         var retargeted = AiChatService.RetargetModelToLatest(credentials, merged);
 
         Assert.Same(credentials, retargeted);
+    }
+
+    [Fact]
+    public void Model_marks_vision_capability_from_note()
+    {
+        Assert.True(new AiModelOption { Note = "输入 1000 / 输出 4000 · 上下文 1M · 多模态" }.SupportsVision);
+        Assert.True(new AiModelOption { Note = "多模态（支持图片）" }.SupportsVision);
+        Assert.False(new AiModelOption { Note = "输入 8000 / 输出 28000 · 上下文 1M · 大语言" }.SupportsVision);
+        Assert.False(new AiModelOption { Note = "" }.SupportsVision);
+    }
+
+    [Fact]
+    public void TryBuildImageDataUrl_encodes_png_and_skips_missing_or_too_large()
+    {
+        var dir = Directory.CreateTempSubdirectory("cm-img-url-").FullName;
+        try
+        {
+            var path = Path.Combine(dir, "a.png");
+            File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+
+            var url = AiChatService.TryBuildImageDataUrl(path);
+
+            Assert.Equal("data:image/png;base64," + Convert.ToBase64String(new byte[] { 1, 2, 3 }), url);
+            Assert.Null(AiChatService.TryBuildImageDataUrl(Path.Combine(dir, "missing.png")));
+            Assert.Null(AiChatService.TryBuildImageDataUrl(path, maxBytes: 2));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]

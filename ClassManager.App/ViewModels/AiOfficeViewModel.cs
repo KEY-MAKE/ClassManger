@@ -1206,11 +1206,19 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             ? text
             : (text.Length > 0 ? text + "\n\n" : string.Empty) + attachmentBlock;
 
+        var imagePaths = pending
+            .SelectMany(a => a.IsImage
+                ? new[] { a.WorkspaceFullPath }
+                : a.ExtractedImages ?? (IReadOnlyList<string>)Array.Empty<string>())
+            .Where(File.Exists)
+            .ToList();
+
         var userMessage = new AiMessage
         {
             Role = "user",
             Content = modelContent,
             DisplayContent = displayText,
+            Images = imagePaths.Count > 0 ? imagePaths : null,
         };
         _history.Add(userMessage);
         Messages.Add(new ChatItem { Role = "user", Content = displayText });
@@ -1585,7 +1593,10 @@ public sealed partial class AiOfficeViewModel : ObservableObject
                 if (Attachments.Any(a => string.Equals(a.SourcePath, path, StringComparison.OrdinalIgnoreCase))) continue;
                 try
                 {
-                    if (ImportAttachment(path, root, folder) is { } item) Attachments.Add(item);
+                    var item = string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase)
+                        ? ImportAttachmentAsync(path, root, folder, null, CancellationToken.None).GetAwaiter().GetResult()
+                        : ImportAttachment(path, root, folder);
+                    if (item is not null) Attachments.Add(item);
                 }
                 catch (Exception ex) { _shell.ShowToast("材料读取失败", AiErrorPhrases.Humanize(ex.Message, brief: true), ControlAppearance.Caution); }
             }
@@ -1656,16 +1667,28 @@ public sealed partial class AiOfficeViewModel : ObservableObject
         {
             builder.AppendLine($"- {item.Name}（{item.SizeText}）：{item.WorkspaceFullPath}");
 
-            if (item.TextPreview is not null)
+            if (item.IsImage)
             {
-                builder.AppendLine("  内容：");
-                builder.AppendLine("  ```");
-                builder.AppendLine(item.TextPreview);
-                builder.AppendLine("  ```");
+                builder.AppendLine("  （图片：已作为图像随本条消息一起发送，可直接查看并依据图像内容回答）");
             }
             else
             {
-                builder.AppendLine("  （二进制或非文本文件，只能看到文件名与大小；如需内容请提供文本版本）");
+                if (item.TextPreview is not null)
+                {
+                    builder.AppendLine("  内容：");
+                    builder.AppendLine("  ```");
+                    builder.AppendLine(item.TextPreview);
+                    builder.AppendLine("  ```");
+                }
+
+                if (item.ExtractedImages is { Count: > 0 } pdfPages)
+                {
+                    builder.AppendLine($"  （PDF 扫描页已转为 {pdfPages.Count} 张图片，随本条消息一起发送，可直接查看图像内容）");
+                }
+                else if (item.TextPreview is null)
+                {
+                    builder.AppendLine("  （二进制或非文本文件，只能看到文件名与大小；如需内容请提供文本版本）");
+                }
             }
         }
 
@@ -2063,6 +2086,7 @@ public sealed partial class AiOfficeViewModel : ObservableObject
             Role = m.Role,
             Content = m.Content,
             DisplayContent = m.DisplayContent,
+            Images = m.Images?.ToList(),
             Reasoning = m.Reasoning,
             ToolCallId = m.ToolCallId,
             ToolName = m.ToolName,

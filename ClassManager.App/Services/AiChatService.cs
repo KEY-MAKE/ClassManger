@@ -127,6 +127,10 @@ public sealed class AiModelOption
         _ => "低消耗",
     };
 
+    /// <summary>是否标明为多模态（可接收图片输入）。模型表里的说明含「多模态」或「支持图片」才算。</summary>
+    public bool SupportsVision =>
+        Note.Contains("多模态", StringComparison.Ordinal) || Note.Contains("支持图片", StringComparison.Ordinal);
+
     /// <summary>下拉框里显示的文字。</summary>
     public string Display => string.IsNullOrWhiteSpace(Note)
         ? $"{Label}　[{CostLabel}]"
@@ -699,6 +703,21 @@ public sealed class AiChatService : IAiChatService
             models.Add(string.Empty);
         }
 
+        // 对话里有图片 → 只走「多模态」模型；否则 API 会拒收 image_url 内容块。
+        if (history.Any(m => m.Role == "user" && m.Images is { Count: > 0 }))
+        {
+            models = models.Where(ModelSupportsVision).ToList();
+
+            if (models.Count == 0)
+            {
+                return new AiTurnResult
+                {
+                    Ok = false,
+                    Error = "这条对话包含图片，当前选择的模型不支持识图。请切换到带「多模态」标注的模型（如 DeepSeek V4.1 Flash）后再发送。",
+                };
+            }
+        }
+
         var modelErrors = new List<string>();
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         _lastQuotaExhausted = false;
@@ -989,6 +1008,52 @@ public sealed class AiChatService : IAiChatService
                 """;
     }
 
+    /// <summary>模型是否标明「多模态 / 支持图片」（按当前模型目录的说明判断）。</summary>
+    private bool ModelSupportsVision(string model)
+    {
+        var option = _availableModels.FirstOrDefault(m =>
+            string.Equals(m.Id, model, StringComparison.OrdinalIgnoreCase))
+            ?? _credentials.Models.FirstOrDefault(m => string.Equals(m.Id, model, StringComparison.OrdinalIgnoreCase));
+
+        return option?.SupportsVision == true;
+    }
+
+    /// <summary>把本机图片转成 data URL（data:image/png;base64,...）；读不到 / 过大返回 null。</summary>
+    public static string? TryBuildImageDataUrl(string path, int maxBytes = 12 * 1024 * 1024)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            var info = new FileInfo(path);
+
+            if (info.Length <= 0 || info.Length > maxBytes)
+            {
+                return null;
+            }
+
+            var mime = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                ".tif" or ".tiff" => "image/tiff",
+                _ => "image/png",
+            };
+
+            return "data:" + mime + ";base64," + Convert.ToBase64String(File.ReadAllBytes(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private string BuildRequestBody(
         IReadOnlyList<AiMessage> history,
         IReadOnlyList<AiToolSpec> tools,
@@ -1016,7 +1081,36 @@ public sealed class AiChatService : IAiChatService
             }
             else
             {
-                node["content"] = message.Content;
+                // 用户消息带图片且当前模型支持识图 → 用 OpenAI 兼容的多模态 content 数组
+                if (message.Role == "user"
+                    && message.Images is { Count: > 0 }
+                    && ModelSupportsVision(model))
+                {
+                    var parts = new JsonArray();
+
+                    if (!string.IsNullOrWhiteSpace(message.Content))
+                    {
+                        parts.Add(new JsonObject { ["type"] = "text", ["text"] = message.Content });
+                    }
+
+                    foreach (var imagePath in message.Images)
+                    {
+                        if (TryBuildImageDataUrl(imagePath) is { } dataUrl)
+                        {
+                            parts.Add(new JsonObject
+                            {
+                                ["type"] = "image_url",
+                                ["image_url"] = new JsonObject { ["url"] = dataUrl },
+                            });
+                        }
+                    }
+
+                    node["content"] = parts.Count > 0 ? parts : (JsonNode)message.Content;
+                }
+                else
+                {
+                    node["content"] = message.Content;
+                }
 
                 if (message.ToolCalls is { Count: > 0 })
                 {

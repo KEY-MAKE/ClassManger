@@ -127,6 +127,59 @@ public sealed class AiOfficeExperienceTests : IDisposable
     }
 
     [Fact]
+    public async Task Image_attachment_is_marked_and_sent_with_user_message()
+    {
+        var chat = new FakeChat();
+        var vm = Create(chat);
+        var path = Path.Combine(_directory, "views.png");
+        File.WriteAllBytes(path, new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+
+        await vm.AddAttachmentsAsync([path]);
+        var attachment = Assert.Single(vm.Attachments);
+        Assert.True(attachment.IsImage);
+        Assert.Contains("识图", attachment.KindText);
+
+        vm.InputText = "看看这张图";
+        await vm.SendCommand.ExecuteAsync(null);
+
+        var userMessage = chat.LastHistory.Last(m => m.Role == "user");
+        Assert.NotNull(userMessage.Images);
+        Assert.Equal(attachment.WorkspaceFullPath, Assert.Single(userMessage.Images));
+
+        await _store.FlushAsync();
+        var saved = _store.LoadConversations().Single().Messages.Last(m => m.Role == "user");
+        Assert.Equal(attachment.WorkspaceFullPath, Assert.Single(saved.Images!));
+    }
+
+    [Fact]
+    public async Task Pdf_extracted_page_images_are_sent_with_message()
+    {
+        var chat = new FakeChat();
+        var vm = Create(chat);
+        var page = Path.Combine(_directory, "pdf-page-001.png");
+        File.WriteAllBytes(page, new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+
+        vm.Attachments.Add(new AiAttachment
+        {
+            SourcePath = Path.Combine(_directory, "试卷.pdf"),
+            WorkspaceFullPath = Path.Combine(_directory, "试卷.pdf"),
+            WorkspaceRelativePath = "试卷.pdf",
+            Name = "试卷.pdf",
+            Size = 1234,
+            IsText = false,
+            IsImage = false,
+            ExtractedImages = new List<string> { page },
+            KindText = "PDF · 扫描页已转图 1 张（多模态模型识别）",
+        });
+
+        vm.InputText = "帮我看看这份试卷";
+        await vm.SendCommand.ExecuteAsync(null);
+
+        var userMessage = chat.LastHistory.Last(m => m.Role == "user");
+        Assert.Equal(new[] { page }, userMessage.Images);
+    }
+
+    [Fact]
     public async Task Background_material_import_adds_readable_content_to_current_draft()
     {
         var chat = new FakeChat();
