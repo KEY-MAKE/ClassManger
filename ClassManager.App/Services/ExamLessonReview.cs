@@ -282,9 +282,11 @@ public sealed class ExamLessonReview(IExamLessonReviewClient client, string? cac
                 progress?.Report($"本地发现 {suspects.Length} 处文字差异，仅对疑点追加一次 AI 核对。");
                 var reply=await Ask(OutputPrompt,JsonSerializer.Serialize(new
                 {Scope="仅检查Cases的Source是否在其GroupIds对应的Output中保留，不推断其他题型和页",Cases=cases,
-                    Output=selectedGroups.Select(index=>new {Id=index,paper.Groups[index].Title,paper.Groups[index].Kind,
-                        paper.Groups[index].Section,paper.Groups[index].Material,
-                        Questions=paper.Groups[index].Questions.Select(q=>new{q.Number,q.Stem,q.Options}),
+                    Output=selectedGroups.Select(index=>new {Id=index,Title=ReadingRichText.ToDisplay(paper.Groups[index].Title),paper.Groups[index].Kind,
+                        Section=ReadingRichText.ToDisplay(paper.Groups[index].Section),
+                        Material=paper.Groups[index].Material.Select(ReadingRichText.ToDisplay).ToList(),
+                        Questions=paper.Groups[index].Questions.Select(q=>new{q.Number,Stem=ReadingRichText.ToDisplay(q.Stem),
+                            Options=q.Options.Select(ReadingRichText.ToDisplay).ToList()}),
                         ImageCount=paper.Groups[index].Images.Count+paper.Groups[index].Questions.Sum(q=>q.Images.Count)}).ToArray()},Json),
                     [],report,log,progress,ct).ConfigureAwait(false);
                 if(reply==null)

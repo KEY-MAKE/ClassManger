@@ -45,10 +45,17 @@ public sealed class ExamLessonNotes(IAiChatService chat)
                 progress?.Report("听力未提供参考答案，已跳过该组的个人接口请求。");
                 continue;
             }
+            var materials = g.Material.Select(ReadingRichText.ToDisplay).ToList();
             var body = JsonSerializer.Serialize(new
             {
-                subject, g.Title, g.Material,
-                Questions = g.Questions.Select(q => new { q.Number, q.Stem, q.Options, q.Answer, q.Analysis })
+                subject, Title = ReadingRichText.ToDisplay(g.Title), Material = materials,
+                Questions = g.Questions.Select(q => new
+                {
+                    q.Number, Stem = ReadingRichText.ToDisplay(q.Stem),
+                    Options = q.Options.Select(ReadingRichText.ToDisplay).ToList(),
+                    Answer = ReadingRichText.ToDisplay(q.Answer),
+                    Analysis = ReadingRichText.ToDisplay(q.Analysis)
+                })
             }, Options);
             if (_cache.TryGetValue(body, out var cached))
             {
@@ -71,7 +78,7 @@ public sealed class ExamLessonNotes(IAiChatService chat)
                 var raw = JsonSerializer.Deserialize<LessonNotes>(payload, Options);
                 if (raw is not { Questions: not null, Words: not null, Sentences: not null, Translations: not null })
                     throw new InvalidDataException("讲解数据结构不完整。");
-                string[] content = [..g.Material, ..g.Questions.Select(q => q.Stem)];
+                string[] content = [..materials, ..g.Questions.Select(q => ReadingRichText.ToDisplay(q.Stem))];
                 bool Present(string? s) => !string.IsNullOrWhiteSpace(s) && content.Any(p => p.Contains(s, StringComparison.OrdinalIgnoreCase));
                 var valid = raw with
                 {

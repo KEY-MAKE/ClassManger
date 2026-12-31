@@ -129,7 +129,11 @@ internal static class ExamReadingLayout
         return result.ToArray();
     }
 
+    private static bool IsFormulaMark(char c) => c is ReadingRichText.SuperOpen or ReadingRichText.SuperClose
+        or ReadingRichText.SubOpen or ReadingRichText.SubClose;
+
     // 以字素为单位切行，保留英文词边界，避免把句末标点放在行首。
+    // 公式上下标标记不占宽度，但一行之内必须成对，不能把标记和它包住的文字拆到两行。
     internal static IEnumerable<string> Wrap(string text, int capacity)
     {
         const string closing = "，。、！？：；）”’》〉】…,.!?;:)]";
@@ -141,6 +145,11 @@ internal static class ExamReadingLayout
             while (end < starts.Length)
             {
                 char c = text[starts[end]];
+                if (IsFormulaMark(c))
+                {
+                    end++;
+                    continue;
+                }
                 double size = c switch
                 {
                     ' ' or 'i' or 'l' or '.' or ',' or '!' or '\'' => 0.35,
@@ -167,10 +176,55 @@ internal static class ExamReadingLayout
                     end = word;
                 while (end > start + 1 && (closing.Contains(text[starts[end]]) ||
                     "（“‘《〈【([".Contains(text[starts[end - 1]]))) end--;
+                // 断行落在英文单词开头时，不能把标记留到上一行。
+                while (end > start + 1 && text[starts[end - 1]] is ReadingRichText.SuperOpen or ReadingRichText.SubOpen)
+                    end--;
             }
-            yield return text[starts[start]..(end < starts.Length ? starts[end] : text.Length)];
-            start = end;
+            int startChar = starts[start];
+            int cut = end < starts.Length ? starts[end] : text.Length;
+            cut = AlignFormulaMarkup(text, startChar, cut);
+            yield return text[startChar..cut];
+            while (start < starts.Length && starts[start] < cut) start++;
+            if (cut <= startChar) break;
         }
+    }
+
+    /// <summary>把断点挪到公式标记之外：标记和它包住的文字始终留在同一行。</summary>
+    private static int AlignFormulaMarkup(string text, int start, int cut)
+    {
+        if (cut <= start) return start;
+        int open = -1;
+        int mode = 0; // 1 上标，2 下标
+        for (int i = start; i < cut; i++)
+        {
+            char c = text[i];
+            if (c is ReadingRichText.SuperOpen or ReadingRichText.SubOpen)
+            {
+                open = i;
+                mode = c == ReadingRichText.SuperOpen ? 1 : 2;
+            }
+            else if ((c == ReadingRichText.SuperClose && mode == 1) || (c == ReadingRichText.SubClose && mode == 2))
+            {
+                mode = 0;
+                open = -1;
+            }
+        }
+        if (mode == 0) return cut;
+        // 断点恰好落在闭合标记前：把闭合标记一起带上。
+        char at = cut < text.Length ? text[cut] : '\0';
+        if ((at == ReadingRichText.SuperClose && mode == 1) || (at == ReadingRichText.SubClose && mode == 2))
+            return cut + 1;
+        // 断点落在上下标内容中间：把整段上下标移到下一行。
+        if (open > start) return open;
+        // 单个上下标比一整行还长：不拆标记，允许这一行略超宽。
+        int close = cut;
+        while (close < text.Length)
+        {
+            char c = text[close++];
+            if ((c == ReadingRichText.SuperClose && mode == 1) || (c == ReadingRichText.SubClose && mode == 2))
+                return close;
+        }
+        return text.Length;
     }
 }
 

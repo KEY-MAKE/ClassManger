@@ -7,6 +7,7 @@
 <title>互动讲评</title>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important}
+sup,sub{font-size:.72em;line-height:0}
 :root{--ink:#203533;--dim:#5f716e;--green:#126453;--red:#a8472e;--paper:#fdfcf8;--line:#d8e0d9;--active:#e2f1e9;--sz:clamp(22px,1.91vw,46px);--lh:1.68;--left:59%}
 body{margin:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;height:100dvh;background:var(--paper);font:clamp(14px,1.08vw,24px)/1.5 "Microsoft YaHei UI",sans-serif;color:var(--ink)}
 button,select,textarea,input{font:inherit;color:inherit}
@@ -151,7 +152,53 @@ try{const cached=localStorage.getItem(storageId);if(cached)Object.assign(state,J
 function annotations(){const {choices,blanks,...notes}=state;return JSON.stringify(notes)}
 function save(){try{localStorage.setItem(storageId,annotations())}catch{notify('当前浏览器不允许自动保存，请点“存批注版”。')}}
 function notify(msg){clearTimeout(timer);el('notice').textContent=msg;el('notice').hidden=false;timer=setTimeout(()=>el('notice').hidden=true,2800)}
-function node(parent,name,text='',cls=''){const n=document.createElement(name);if(cls)n.className=cls;if(text)n.textContent=text;parent.append(n);return n}
+const SUP_OPEN='\ue000',SUP_CLOSE='\ue001',SUB_OPEN='\ue002',SUB_CLOSE='\ue003';
+function stripMarks(s){return String(s??'').replace(/[\ue000-\ue003]/g,'')}
+function hasMarks(s){return /[\ue000-\ue003]/.test(String(s??''))}
+function scripts(s){
+ let plain='',ranges=[],kind='',open=0;
+ for(const ch of String(s??'')){
+  if(ch===SUP_OPEN||ch===SUB_OPEN){
+   if(kind&&open<plain.length)ranges.push([open,plain.length,kind]);
+   kind=ch===SUP_OPEN?'sup':'sub';open=plain.length;continue
+  }
+  if(ch===SUP_CLOSE||ch===SUB_CLOSE){
+   const closing=ch===SUP_CLOSE?'sup':'sub';
+   if(kind===closing){if(open<plain.length)ranges.push([open,plain.length,kind]);kind=''}
+   continue
+  }
+  plain+=ch
+ }
+ ranges.sort((a,b)=>a[0]-b[0]);
+ return {plain,ranges}
+}
+// 校对输入框里用 ^(…) / _(…) 表示公式上下标，避免不可见标记被误删。
+function displayText(s){
+ return String(s??'').replace(/\ue000([^\ue001\ue002\ue003]*)\ue001/g,(_,t)=>'^('+t+')')
+  .replace(/\ue002([^\ue001\ue002\ue003]*)\ue003/g,(_,t)=>'_('+t+')')
+  .replace(/[\ue000-\ue003]/g,'')
+}
+function styled(parent,plain,start,ranges){
+ let pos=0;
+ while(pos<plain.length){
+  const at=start+pos;let kind='',next=plain.length;
+  for(const r of ranges){
+   if(at>=r[0]&&at<r[1]){kind=r[2];next=Math.min(next,r[1]-start);break}
+   if(r[0]>at){next=Math.min(next,r[0]-start);break}
+  }
+  const chunk=plain.slice(pos,next);
+  if(kind){const mark=document.createElement(kind);mark.textContent=chunk;parent.append(mark)}
+  else parent.append(document.createTextNode(chunk));
+  pos=next
+ }
+}
+function put(parent,s){
+ const value=String(s??'');
+ if(!hasMarks(value)){parent.append(document.createTextNode(value));return}
+ const {plain,ranges}=scripts(value);styled(parent,plain,0,ranges)
+}
+function fill(node,s){node.replaceChildren();put(node,s);return node}
+function node(parent,name,text='',cls=''){const n=document.createElement(name);if(cls)n.className=cls;if(text)put(n,text);parent.append(n);return n}
 function button(parent,label,fn,cls=''){let b=node(parent,'button',label,cls);b.onclick=fn;return b}
 function groupTitle(g){return g.Section?g.Section+' · '+g.Title:g.Title}
 function current(){return questions[index]}
@@ -189,7 +236,7 @@ for(let i=0;i<questions.length;i++){
  for(const [name,,obj,key] of fieldsFor(i)){
   if(pristine.has(name))continue;
   pristine.set(name,obj[key]);
-  if(validEdit(name,obj[key],state.edits[name]))obj[key]=state.edits[name]
+  if(validEdit(name,displayText(obj[key]),state.edits[name]))obj[key]=state.edits[name]
  }
 }
 el('proofread').onclick=()=>{
@@ -200,27 +247,27 @@ el('proofread').onclick=()=>{
  const error=node(d,'p','','minor');error.style.color='var(--red)';
  const commit=()=>{
   for(const [name,label,obj,key,t] of inputs){
-   if(!validEdit(name,pristine.get(name),t.value.trim())){
+   if(!validEdit(name,displayText(pristine.get(name)),t.value.trim())){
     error.textContent=label+' 的内容为空或编号有变，请检查。';t.focus();d.scrollTop=0;return
    }
   }
   for(const [name,,obj,key,t] of inputs){
    const value=t.value.trim();
-   if(value!==obj[key]){
+   if(value!==displayText(obj[key])){
     const anchor=name==='q'+index?['q'+index+':0','stem'+index]:[name];
     state.marks=state.marks.filter(m=>!anchor.includes(m.anchor));
     obj[key]=value;
-    if(value===pristine.get(name))delete state.edits[name];else state.edits[name]=value
+    if(value===displayText(pristine.get(name)))delete state.edits[name];else state.edits[name]=value
    }
   }
   selection=null;save();d.close();render(true);notify('已校对。换电脑请用“存批注版”。')
  };
  button(actions,'保存校对',commit,'primary');
- button(actions,'恢复本题与本篇原文',()=>{for(const [name,,,,t] of inputs)t.value=pristine.get(name)},'box');
+ button(actions,'恢复本题与本篇原文',()=>{for(const [name,,,,t] of inputs)t.value=displayText(pristine.get(name))},'box');
  if(paper.Originals?.length)button(actions,'核对原页',()=>el('scans').click(),'box');
  for(const [name,label,obj,key] of fieldsFor(index)){
   const box=node(d,'label',label,'edit-field');
-  const t=node(box,'textarea');t.value=obj[key];t.rows=Math.min(9,Math.max(2,Math.ceil(t.value.length/60)));
+  const t=node(box,'textarea');t.value=displayText(obj[key]);t.rows=Math.min(9,Math.max(2,Math.ceil(t.value.length/60)));
   inputs.push([name,label,obj,key,t])
  }
  button(d,'保存全部校对',commit,'primary')
@@ -248,31 +295,35 @@ function blank(n){
  const q=questions[i].q,solved=state.blanks[i]&&q.Answer;
  const b=document.createElement('button');b.className='blank'+(solved?' solved':'');
  if(index===i)b.classList.add('current');
- b.textContent=solved?n+' '+blankText(q):n;b.dataset.blank=n;
+ fill(b,solved?n+' '+blankText(q):n);b.dataset.blank=n;
  b.title='定位题目，再点一次切换答案';
  b.onclick=()=>{if(index!==i){jump(i);return}if(q.Answer)toggleAnswer();else notify('未提供参考答案')};return b
 }
 function sentencesOf(t){return (t.match(/[^。！？!?.\n]+(?:[。！？!?.]+|$)/g)||[t]).map(x=>x.trim()).filter(Boolean)}
 function rich(area,text,anchor='',quote=''){
  if(!text)return;
+ const {plain,ranges:scriptsOfText}=scripts(text);
  let marks=state.marks.filter(m=>m.anchor===anchor&&anchor);
- let pos=quote?text.toLowerCase().indexOf(quote.toLowerCase()):-1;
- const ranges=marks.map(m=>({i:m.start,j:m.end,cls:m.cls}));
- if(pos>=0)ranges.push({i:pos,j:pos+quote.length,cls:'evidence'});
- let points=new Set([0,text.length]);
- ranges.forEach(r=>{points.add(r.i);points.add(r.j)});
+ let pos=quote?plain.toLowerCase().indexOf(quote.toLowerCase()):-1;
+ const paint=marks.map(m=>({i:m.start,j:m.end,cls:m.cls}));
+ if(pos>=0)paint.push({i:pos,j:pos+quote.length,cls:'evidence'});
+ let points=new Set([0,plain.length]);
+ paint.forEach(r=>{points.add(r.i);points.add(r.j)});
  let sorted=[...points].sort((a,b)=>a-b);
  for(let n=1;n<sorted.length;n++){
-  let at=sorted[n-1],end=sorted[n],part=text.slice(at,end);
-  const cls=ranges.filter(r=>at>=r.i&&end<=r.j).map(r=>r.cls).join(' ');
+  let at=sorted[n-1],end=sorted[n],part=plain.slice(at,end);
+  const cls=paint.filter(r=>at>=r.i&&end<=r.j).map(r=>r.cls).join(' ');
   const wrap=cls?node(area,'span','',cls):area;
+  let cursor=at;
   for(const token of part.split(/(___\d{1,3}___|[a-zA-Z]+(?:['’\-][a-zA-Z]+)*)/g)){
+   if(!token)continue;
    if(/^___\d+___$/.test(token))wrap.append(blank(token.slice(3,-3)));
    else if(/^[a-zA-Z]/.test(token)){
     const w=node(wrap,'span',token,'word'+(state.words.some(a=>a.word===token.toLowerCase())?' saved':''));
     w.onclick=e=>{if(!getSelection().isCollapsed)return;
-      const sentence=sentencesOf(text).find(s=>s.includes(token))||text;wordCard(token,sentence,e.clientX,e.clientY)}
-   }else wrap.append(document.createTextNode(token))
+      const sentence=sentencesOf(plain).find(s=>s.includes(token))||plain;wordCard(token,sentence,e.clientX,e.clientY)}
+   }else styled(wrap,token,cursor,scriptsOfText);
+   cursor+=token.length
   }
  }
 }
@@ -303,14 +354,16 @@ function remember(text){
 }
 function locate(g,q){
  const info=g.Notes?.Questions.find(n=>n.Number===q.Number);
- if(info?.Quote&&g.Material.some(t=>t.toLowerCase().includes(info.Quote.toLowerCase())))return {quote:info.Quote,label:'原文依据'};
- const cited=(q.Analysis.match(/[“「『"]([^”」』"]{4,})[”」』"]/g)||[]).map(t=>t.slice(1,-1));
- const exact=cited.find(c=>g.Material.some(t=>t.includes(c)));if(exact)return {quote:exact,label:'解析引用'};
+ const materials=g.Material.map(stripMarks);
+ if(info?.Quote&&materials.some(t=>t.toLowerCase().includes(info.Quote.toLowerCase())))return {quote:info.Quote,label:'原文依据'};
+ const analysis=stripMarks(q.Analysis);
+ const cited=(analysis.match(/[“「『"]([^”」』"]{4,})[”」』"]/g)||[]).map(t=>t.slice(1,-1));
+ const exact=cited.find(c=>materials.some(t=>t.includes(c)));if(exact)return {quote:exact,label:'解析引用'};
  if(!q.Answer)return {};
- const terms=s=>(s.toLowerCase().match(/[a-z]{4,}|[\u4e00-\u9fff]{2,}/g)||[]).filter(t=>!['which','what','does','that','this','from','following','with','them','their','they','have','were','about'].includes(t));
+ const terms=s=>(stripMarks(s).toLowerCase().match(/[a-z]{4,}|[\u4e00-\u9fff]{2,}/g)||[]).filter(t=>!['which','what','does','that','this','from','following','with','them','their','they','have','were','about'].includes(t));
  const words=[...new Set(terms(answerText(q)+' '+q.Stem+' '+q.Analysis))];
  let quote='',best=1;
- for(let s of g.Material.flatMap(sentencesOf)){
+ for(let s of materials.flatMap(sentencesOf)){
   let score=words.filter(w=>s.toLowerCase().includes(w)).length;
   if(score>best){quote=s;best=score}
  }
@@ -535,7 +588,7 @@ function stopSpeech(){if('speechSynthesis'in window)speechSynthesis.cancel();rea
 el('speak').onclick=()=>{
  if(readKey){stopSpeech();return}
  if(!('speechSynthesis'in window))return notify('当前浏览器不支持朗读。');
- const g=current().group,t=g.Material.length?g.Material.join(' '):current().q.Stem;
+ const g=current().group,t=stripMarks(g.Material.length?g.Material.join(' '):current().q.Stem);
  const lang=(t.match(/[a-z]/gi)||[]).length>t.length*.4?'en':'zh';
  const v=speechSynthesis.getVoices().find(x=>x.localService&&x.lang.startsWith(lang));
  if(!v)return notify('未找到本机对应语言的语音包。');
@@ -642,7 +695,7 @@ function review(scope){
   if(scope==='错题'&&(!state.choices[i]||!/^[A-H]$/.test(q.Answer)||state.choices[i]===q.Answer))return;
   const g=questions[i].group,marked=g.Material.find(p=>p.includes('___'+q.Number+'___'));
   let t=marked?marked.replace('___'+q.Number+'___','________'):q.Stem;
-  tasks.push(['第 '+q.Number+' 题　'+t+(q.Options.length?'\n'+q.Options.join('　'):''),q.Answer,q.Analysis])
+  tasks.push(['第 '+q.Number+' 题　'+t+(q.Options.length?'\n'+q.Options.join('　'):''),displayText(q.Answer),q.Analysis])
  });
  if(!tasks.length){node(d,'p','本组暂无可评分的题目。可点选选项作答、标记重点或收藏生词。');return}
  const progress=node(d,'p','独立作答后，点“核对本次练习”。','dim');
@@ -652,7 +705,7 @@ function review(scope){
   for(const [input,a,status] of results){
    const t=input.value.trim().toLowerCase();if(!t){status.textContent='';continue}
    const ok=t===a.trim().toLowerCase();done++;if(ok)hits++;
-   status.textContent=ok?'答对了':'参考答案　'+a;
+   fill(status,ok?'答对了':'参考答案　'+a);
    status.style.color=ok?'var(--green)':'var(--red)'
   }
   progress.textContent='已作答 '+done+' / '+tasks.length+'　答对 '+hits+' 题，按参考文本核对。'
@@ -706,7 +759,7 @@ document.onkeydown=e=>{
  if(e.key==='ArrowRight')move(1);
  if(e.key==='ArrowLeft')move(-1)
 };
-document.title=paper.Title||'互动讲评';el('course').textContent=document.title;
+document.title=stripMarks(paper.Title)||'互动讲评';el('course').textContent=document.title;
 const initial=questions.findIndex(x=>x.group.Title!=='听力'&&x.q.Answer);
 index=Math.max(0,initial);
 render();

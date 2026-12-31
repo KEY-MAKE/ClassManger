@@ -96,6 +96,7 @@ public static class ExamReadingWriter
         using var html = new StreamReader(Asset("reading.html"));
         // 默认 JSON 编码转义 <、>、& 等字符。试卷原文只能作为文本节点显示。
         var originals = ReadOriginals(paper.ReviewDirectory).ToArray();
+        // 网页用真正的上/下标元素显示公式（脚本按标记拆分）；JSON 中保留标记，不显示成 Unicode 拼凑字符。
         var json = JsonSerializer.Serialize(new
         {
             paper.Title, paper.Subject,
@@ -148,8 +149,8 @@ public static class ExamReadingWriter
     {
         if (originals.Length == 0) return null;
         static string Compact(string value) => new(value.Where(char.IsLetterOrDigit).ToArray());
-        var material = Compact(string.Concat(group.Material.Take(6)));
-        if (material.Length < 15) material = Compact(group.Questions[0].Stem);
+        var material = Compact(ReadingRichText.Strip(string.Concat(group.Material.Take(6))));
+        if (material.Length < 15) material = Compact(ReadingRichText.Strip(group.Questions[0].Stem));
         // 起始段可能有重复的考试说明。仅匹配有辨识度的整行，找不到时允许手动翻页。
         for (int i = 0; i < originals.Length; i++)
         {
@@ -226,7 +227,7 @@ public static class ExamReadingWriter
             {
                 var sp = fields[field];
                 if (string.IsNullOrEmpty(value)) { sp.Remove(); return; }
-                sp.Descendants(A + "t").First().Value = value;
+                sp.Descendants(A + "t").First().Value = ReadingRichText.ToDisplay(value);
                 if (target is not Page go) return;
                 var refId = "go" + field;
                 relationships.Add(Link(refId, "slide", $"slide{numbers[go]}.xml"));
@@ -316,16 +317,25 @@ public static class ExamReadingWriter
         body.Elements(A + "p").Remove();
         foreach (var line in panel.Lines)
         {
-            bool choice = !left && line.Length > 1 && line[0] is >= 'A' and <= 'H' && ".、．)）".Contains(line[1]);
+            var runs = ReadingRichText.Parse(line);
+            string plainLine = string.Concat(runs.Select(r => r.Text));
+            bool choice = !left && plainLine.Length > 1 && plainLine[0] is >= 'A' and <= 'H' && ".、．)）".Contains(plainLine[1]);
             var paragraph = new XElement(A + "p",
                 new XElement(A + "pPr", new XElement(A + "lnSpc", new XElement(A + "spcPts",
                     new XAttribute("val", left ? 3400 : 2900))),
                     choice && panel.Lines.Length <= 10 ? new XElement(A + "spcBef", new XElement(A + "spcPts", new XAttribute("val", 900))) : null,
                     new XElement(A + "buNone")));
-            void Run(string value, bool accent = false)
+            void Run(string value, bool accent = false, MathScript script = MathScript.Normal)
             {
                 if (value.Length == 0) return;
                 var props = new XElement(style);
+                if (script != MathScript.Normal)
+                {
+                    // 真正的上/下标：缩小字号并抬高/压低基线，不用 Unicode 拼凑字符，避免缺字成方框。
+                    if (props.Attribute("sz") is { } size && int.TryParse(size.Value, out int baseSize))
+                        props.SetAttributeValue("sz", Math.Max(900, (int)Math.Round(baseSize * 0.66)));
+                    props.SetAttributeValue("baseline", script == MathScript.Super ? "30000" : "-25000");
+                }
                 if (accent)
                 {
                     props.SetAttributeValue("b", "1");
@@ -334,13 +344,27 @@ public static class ExamReadingWriter
                 }
                 paragraph.Add(new XElement(A + "r", props, new XElement(A + "t", value)));
             }
-            int at = focus == null ? -1 : line.IndexOf(focus, StringComparison.Ordinal);
-            if (at < 0) Run(line);
-            else
+            int focusAt = focus == null ? -1 : plainLine.IndexOf(focus, StringComparison.Ordinal);
+            int position = 0;
+            foreach (var run in runs)
             {
-                Run(line[..at]);
-                Run(focus!, true);
-                Run(line[(at + focus!.Length)..]);
+                int start = position, end = position + run.Text.Length;
+                position = end;
+                if (focusAt < 0)
+                {
+                    Run(run.Text, false, run.Kind);
+                    continue;
+                }
+                int focusEnd = focusAt + focus!.Length;
+                if (end <= focusAt || start >= focusEnd)
+                {
+                    Run(run.Text, false, run.Kind);
+                    continue;
+                }
+                int from = Math.Max(start, focusAt), to = Math.Min(end, focusEnd);
+                if (from > start) Run(run.Text[..(from - start)], false, run.Kind);
+                Run(run.Text[(from - start)..(to - start)], true, run.Kind);
+                if (to < end) Run(run.Text[(to - start)..], false, run.Kind);
             }
             body.Add(paragraph);
         }

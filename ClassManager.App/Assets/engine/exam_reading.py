@@ -20,6 +20,27 @@ VML_IMAGE = "{urn:schemas-microsoft-com:vml}imagedata"
 COMPAT = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
 BREAKS = (qn("w:br"), qn("w:cr"))
 CHINESE_NUMBER = re.compile(r"^第\s*([一二三四五六七八九十]{1,3})\s*题(?=[\s.．、:：]|$)")
+# 公式的上下标用不可见的私用区字符包裹，字符串规则（题号、选项、答案）照常匹配；
+# 生成 PowerPoint 时还原成真正的上下标 run，生成网页时还原成 <sup>/<sub>。
+SUP_OPEN, SUP_CLOSE, SUB_OPEN, SUB_CLOSE = "\ue000", "\ue001", "\ue002", "\ue003"
+
+
+def marked(value):
+    """把公式的 Rich 分段写成带标记的普通字符串，保留原始字母而不是 Unicode 上下标。"""
+    segs = getattr(value, "segs", None)
+    if not segs:
+        return str(value)
+    out = []
+    for chunk, kind in segs:
+        if not chunk:
+            continue
+        if kind == "sup":
+            out.append(SUP_OPEN + chunk + SUP_CLOSE)
+        elif kind == "sub":
+            out.append(SUB_OPEN + chunk + SUB_CLOSE)
+        else:
+            out.append(chunk)
+    return "".join(out)
 
 
 def paragraphs(path, folder, prefix):
@@ -30,7 +51,7 @@ def paragraphs(path, folder, prefix):
     alternates = set()
     table_types = {}
     for node in doc.element.body.iter(qn("w:p")):
-        text = str(parser.para_text(node, Paragraph(node, doc).text))
+        text = marked(parser.para_text(node, Paragraph(node, doc).text))
         lines = text.split("\n")
         pictures = defaultdict(list)
         line = 0
